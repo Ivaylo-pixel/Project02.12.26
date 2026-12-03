@@ -22,9 +22,11 @@ DATA_FILE = "school_data.json"
 
 def load_data():
     if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-
+        try:
+            with open(DATA_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError):
+            st.error("Проблем при зареждането на данните.")
     return {
         "students": [],
         "lessons": [],
@@ -38,23 +40,6 @@ def save_data():
 
 
 data = load_data()
-
-
-# ---------------- SIDEBAR ----------------
-
-st.sidebar.title("📚 Меню")
-
-page = st.sidebar.radio(
-    "Избери страница:",
-    [
-        "🏠 Начало",
-        "👨‍🎓 Ученици",
-        "📖 Уроци",
-        "📝 Оценки",
-        "🏆 Класация",
-        "📊 Статистика"
-    ]
-)
 
 
 # ---------------- HELPERS ----------------
@@ -76,6 +61,23 @@ def get_student_name(student_id):
     return "Неизвестен ученик"
 
 
+# ---------------- SIDEBAR ----------------
+
+st.sidebar.title("📚 Меню")
+
+page = st.sidebar.radio(
+    "Избери страница:",
+    [
+        "🏠 Начало",
+        "👨‍🎓 Ученици",
+        "📖 Уроци",
+        "📝 Оценки",
+        "🏆 Класация",
+        "📊 Статистика"
+    ]
+)
+
+
 # ---------------- HOME ----------------
 
 if page == "🏠 Начало":
@@ -88,25 +90,22 @@ if page == "🏠 Начало":
     col2.metric("📖 Уроци", len(data["lessons"]))
     col3.metric("📝 Оценки", len(data["grades"]))
 
-    if data["students"]:
-        averages = [
-            get_average(s["id"])
-            for s in data["students"]
-            if get_average(s["id"]) > 0
-        ]
+    averages = [
+        get_average(s["id"])
+        for s in data["students"]
+        if get_average(s["id"]) > 0
+    ]
 
-        if averages:
-            st.metric(
-                "Среден успех на класа",
-                round(sum(averages) / len(averages), 2)
-            )
+    if averages:
+        st.metric(
+            "Среден успех на класа",
+            round(sum(averages) / len(averages), 2)
+        )
 
     st.subheader("Последни оценки")
 
     if data["grades"]:
-        recent = data["grades"][-5:][::-1]
-
-        for g in recent:
+        for g in data["grades"][-5:][::-1]:
             st.write(
                 f"👤 {get_student_name(g['student_id'])} "
                 f"— {g['subject']} — оценка: {g['grade']}"
@@ -121,6 +120,10 @@ elif page == "👨‍🎓 Ученици":
 
     st.header("👨‍🎓 Управление на ученици")
 
+    # ADD STUDENT
+
+    st.subheader("➕ Добавяне на ученик")
+
     with st.form("student_form"):
         name = st.text_input("Име и фамилия")
         student_class = st.text_input("Клас (например 8А)")
@@ -129,6 +132,7 @@ elif page == "👨‍🎓 Ученици":
 
         if submitted:
             if name.strip() and student_class.strip():
+
                 new_id = max(
                     [s["id"] for s in data["students"]],
                     default=0
@@ -143,14 +147,20 @@ elif page == "👨‍🎓 Ученици":
                 save_data()
                 st.success("Ученикът е добавен!")
                 st.rerun()
+
             else:
                 st.warning("Попълни всички полета.")
 
-    st.subheader("Списък с ученици")
+    # STUDENT LIST
+
+    st.divider()
+    st.subheader("📋 Списък с ученици")
 
     if data["students"]:
+
         df = pd.DataFrame([
             {
+                "ID": s["id"],
                 "Име": s["name"],
                 "Клас": s["class"],
                 "Среден успех": get_average(s["id"])
@@ -159,8 +169,56 @@ elif page == "👨‍🎓 Ученици":
         ])
 
         st.dataframe(df, use_container_width=True)
+
     else:
         st.info("Няма добавени ученици.")
+
+    # DELETE STUDENT
+
+    st.divider()
+    st.subheader("🗑️ Изтриване на ученик")
+
+    if data["students"]:
+
+        student_to_delete = st.selectbox(
+            "Избери ученик за изтриване",
+            data["students"],
+            format_func=lambda s: (
+                f"{s['name']} ({s['class']}) - ID: {s['id']}"
+            ),
+            key="delete_student"
+        )
+
+        confirm_delete = st.checkbox(
+            "Потвърждавам, че искам да изтрия този ученик.",
+            key="confirm_delete_student"
+        )
+
+        if st.button("🗑️ Изтрий ученика", type="primary"):
+
+            if confirm_delete:
+
+                student_id = student_to_delete["id"]
+
+                data["students"] = [
+                    s for s in data["students"]
+                    if s["id"] != student_id
+                ]
+
+                data["grades"] = [
+                    g for g in data["grades"]
+                    if g["student_id"] != student_id
+                ]
+
+                save_data()
+                st.success("Ученикът и неговите оценки са изтрити!")
+                st.rerun()
+
+            else:
+                st.warning("Първо потвърди изтриването.")
+
+    else:
+        st.info("Няма ученици за изтриване.")
 
 
 # ---------------- LESSONS ----------------
@@ -170,6 +228,7 @@ elif page == "📖 Уроци":
     st.header("📖 Управление на уроци")
 
     with st.form("lesson_form"):
+
         title = st.text_input("Заглавие на урока")
         subject = st.text_input("Предмет")
         description = st.text_area("Описание на урока")
@@ -177,7 +236,9 @@ elif page == "📖 Уроци":
         submitted = st.form_submit_button("Добави урок")
 
         if submitted:
+
             if title.strip() and subject.strip():
+
                 data["lessons"].append({
                     "title": title.strip(),
                     "subject": subject.strip(),
@@ -187,30 +248,50 @@ elif page == "📖 Уроци":
                 save_data()
                 st.success("Урокът е добавен!")
                 st.rerun()
+
             else:
                 st.warning("Въведи заглавие и предмет.")
 
-    st.subheader("Всички уроци")
+    st.divider()
+    st.subheader("📚 Всички уроци")
 
-    for lesson in data["lessons"]:
-        with st.expander(lesson["title"]):
-            st.write("Предмет:", lesson["subject"])
-            st.write("Описание:", lesson["description"])
+    if data["lessons"]:
+
+        for i, lesson in enumerate(data["lessons"]):
+
+            with st.expander(lesson["title"]):
+
+                st.write("Предмет:", lesson["subject"])
+                st.write("Описание:", lesson["description"])
+
+                if st.button("🗑️ Изтрий урок", key=f"delete_lesson_{i}"):
+
+                    data["lessons"].pop(i)
+                    save_data()
+                    st.rerun()
+
+    else:
+        st.info("Няма добавени уроци.")
 
 
 # ---------------- GRADES ----------------
 
 elif page == "📝 Оценки":
 
-    st.header("📝 Добавяне на оценки")
+    st.header("📝 Управление на оценки")
 
     if not data["students"]:
+
         st.warning("Първо трябва да добавиш ученици.")
+
     else:
+
+        st.subheader("➕ Добавяне на оценка")
+
         with st.form("grade_form"):
 
             student_options = {
-                f"{s['name']} ({s['class']})": s["id"]
+                f"{s['name']} ({s['class']}) - ID: {s['id']}": s["id"]
                 for s in data["students"]
             }
 
@@ -229,7 +310,9 @@ elif page == "📝 Оценки":
             submitted = st.form_submit_button("Запази оценката")
 
             if submitted:
+
                 if subject.strip():
+
                     data["grades"].append({
                         "student_id": student_options[selected_student],
                         "subject": subject.strip(),
@@ -239,22 +322,32 @@ elif page == "📝 Оценки":
                     save_data()
                     st.success("Оценката е записана!")
                     st.rerun()
+
                 else:
                     st.warning("Въведи предмет.")
 
-    st.subheader("Всички оценки")
+    # ALL GRADES
+
+    st.divider()
+    st.subheader("📋 Всички оценки")
 
     if data["grades"]:
-        df = pd.DataFrame([
-            {
-                "Ученик": get_student_name(g["student_id"]),
-                "Предмет": g["subject"],
-                "Оценка": g["grade"]
-            }
-            for g in data["grades"]
-        ])
 
-        st.dataframe(df, use_container_width=True)
+        for i, g in enumerate(data["grades"]):
+
+            col1, col2 = st.columns([4, 1])
+
+            col1.write(
+                f"👤 {get_student_name(g['student_id'])} "
+                f"| {g['subject']} | Оценка: {g['grade']}"
+            )
+
+            if col2.button("🗑️", key=f"delete_grade_{i}"):
+
+                data["grades"].pop(i)
+                save_data()
+                st.rerun()
+
     else:
         st.info("Няма записани оценки.")
 
@@ -268,9 +361,11 @@ elif page == "🏆 Класация":
     ranking = []
 
     for student in data["students"]:
+
         avg = get_average(student["id"])
 
         if avg > 0:
+
             ranking.append({
                 "Ученик": student["name"],
                 "Клас": student["class"],
@@ -278,13 +373,16 @@ elif page == "🏆 Класация":
             })
 
     if ranking:
+
         df = pd.DataFrame(ranking)
+
         df = df.sort_values(
             by="Среден успех",
             ascending=False
         ).reset_index(drop=True)
 
         df.index += 1
+
         st.dataframe(df, use_container_width=True)
 
         best = df.iloc[0]
@@ -293,14 +391,16 @@ elif page == "🏆 Класация":
         col1, col2 = st.columns(2)
 
         with col1:
+
             st.success(
-                f"🥇 Най-добър ученик: {best['Ученик']}\n\n"
+                f"🥇 Най-висок успех: {best['Ученик']}\n\n"
                 f"Среден успех: {best['Среден успех']}"
             )
 
         with col2:
+
             st.warning(
-                f"📉 Най-нисък среден успех: {worst['Ученик']}\n\n"
+                f"📉 Най-нисък успех: {worst['Ученик']}\n\n"
                 f"Среден успех: {worst['Среден успех']}"
             )
 
@@ -316,26 +416,33 @@ elif page == "📊 Статистика":
 
     if data["grades"]:
 
-        all_grades = [g["grade"] for g in data["grades"]]
+        all_grades = [
+            g["grade"] for g in data["grades"]
+        ]
 
         col1, col2, col3 = st.columns(3)
 
         col1.metric("Най-висока оценка", max(all_grades))
         col2.metric("Най-ниска оценка", min(all_grades))
+
         col3.metric(
             "Средна оценка",
             round(sum(all_grades) / len(all_grades), 2)
         )
 
-        st.subheader("Оценки по предмети")
+        st.divider()
+        st.subheader("📚 Средни оценки по предмети")
 
-        df = pd.DataFrame(data["grades"])
+        grades_df = pd.DataFrame(data["grades"])
 
-        subject_stats = df.groupby("subject")["grade"].mean()
+        subject_stats = grades_df.groupby(
+            "subject"
+        )["grade"].mean()
 
         st.bar_chart(subject_stats)
 
-        st.subheader("Сравнение между учениците")
+        st.divider()
+        st.subheader("👨‍🎓 Сравнение между учениците")
 
         student_stats = pd.DataFrame([
             {
@@ -347,10 +454,10 @@ elif page == "📊 Статистика":
         ])
 
         if not student_stats.empty:
+
             st.bar_chart(
                 student_stats.set_index("Ученик")
             )
 
     else:
         st.info("Добави оценки, за да видиш статистиката.")
-
