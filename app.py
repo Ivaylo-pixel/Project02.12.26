@@ -32,134 +32,7 @@ def load_data():
         "lessons": [],
         "grades": []
     }
-def get_school_context():
 
-    context = "Информация от училищния дневник:\n"
-
-    context += "\nУЧЕНИЦИ:\n"
-
-    for s in data["students"]:
-        context += (
-            f"- {s['name']}, клас {s['class']}, "
-            f"среден успех {get_average(s['id'])}\n"
-        )
-
-    context += "\nОЦЕНКИ:\n"
-
-    for g in data["grades"]:
-        context += (
-            f"- {get_student_name(g['student_id'])}: "
-            f"{g['subject']} - {g['grade']}\n"
-        )
-
-    context += "\nУРОЦИ:\n"
-"🤖 AI Асистент"
-
-# ---------------- AI CHATBOT ----------------
-
-
-
-    st.header("🤖 AI Асистент на учителя")
-
-    st.write(
-        "Здравейте! Аз съм вашият AI помощник. "
-        "Можете да ме питате за училище, ученици и оценки."
-    )
-
-    if "ai_history" not in st.session_state:
-        st.session_state.ai_history = []
-
-    for message in st.session_state.ai_history:
-
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-
-    question = st.chat_input("Напишете вашия въпрос...")
-
-    if question:
-
-        st.session_state.ai_history.append({
-            "role": "user",
-            "content": question
-        })
-
-        with st.spinner("AI мисли..."):
-
-            try:
-                tokenizer, model = load_ai_model()
-
-                school_context = get_school_context()
-
-                messages = [
-                    {
-                        "role": "system",
-                        "content": (
-                            "Ти си полезен AI помощник на учител. "
-                            "Отговаряй на български език. "
-                            "Помагай с училищни въпроси. "
-                            "Когато отговаряш за ученици и оценки, "
-                            "използвай предоставените данни. "
-                            "Не измисляй оценки или ученици.\n\n"
-                            + school_context
-                        )
-                    }
-                ]
-
-                messages.extend(
-                    st.session_state.ai_history[-8:]
-                )
-
-                prompt = tokenizer.apply_chat_template(
-                    messages,
-                    tokenize=False,
-                    add_generation_prompt=True
-                )
-
-                inputs = tokenizer(
-                    prompt,
-                    return_tensors="pt",
-                    truncation=True,
-                    max_length=2048
-                )
-
-                with torch.no_grad():
-
-                    output = model.generate(
-                        **inputs,
-                        max_new_tokens=180,
-                        do_sample=True,
-                        temperature=0.7,
-                        top_p=0.9,
-                        pad_token_id=tokenizer.eos_token_id
-                    )
-
-                answer = tokenizer.decode(
-                    output[0][inputs["input_ids"].shape[1]:],
-                    skip_special_tokens=True
-                )
-
-                if not answer.strip():
-                    answer = "Не успях да генерирам отговор. Опитайте отново."
-
-            except Exception as e:
-                answer = f"Възникна грешка при AI модела: {e}"
-
-        st.session_state.ai_history.append({
-            "role": "assistant",
-            "content": answer
-        })
-
-        st.rerun()
-
-    if st.button("🗑️ Изчисти разговора"):
-
-        st.session_state.ai_history = []
-        st.rerun()
-
-    for l in data["lessons"]:
-        context += f"- {l['title']}, предмет {l['subject']}\n"
-
-    return context
 
 def save_data():
     with open(DATA_FILE, "w", encoding="utf-8") as f:
@@ -167,24 +40,7 @@ def save_data():
 
 
 data = load_data()
-# ---------------- LOCAL AI MODEL ----------------
 
-@st.cache_resource
-def load_ai_model():
-
-    model_name = "Qwen/Qwen2.5-0.5B-Instruct"
-
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-
-    model = AutoModelForCausalLM.from_pretrained(
-        model_name,
-        torch_dtype=torch.float32
-    )
-
-    model.to("cpu")
-    model.eval()
-
-    return tokenizer, model
 
 # ---------------- HELPERS ----------------
 
