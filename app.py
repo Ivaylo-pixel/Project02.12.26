@@ -1,10 +1,16 @@
 
+
 import streamlit as st
 import pandas as pd
 import json
 import os
+import torch
 
-# ---------------- CONFIG ----------------
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+# =====================================
+# НАСТРОЙКИ
+# =====================================
 
 st.set_page_config(
     page_title="Учителски дневник",
@@ -12,21 +18,28 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("📚 Учителски дневник")
-st.caption("Система за управление на ученици, уроци и оценки")
-
 DATA_FILE = "school_data.json"
+MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"
 
 
-# ---------------- DATA ----------------
+# =====================================
+# ЗАРЕЖДАНЕ И ЗАПАЗВАНЕ НА ДАННИ
+# =====================================
 
 def load_data():
     if os.path.exists(DATA_FILE):
         try:
             with open(DATA_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                saved = json.load(f)
+
+            return {
+                "students": saved.get("students", []),
+                "lessons": saved.get("lessons", []),
+                "grades": saved.get("grades", [])
+            }
         except (json.JSONDecodeError, OSError):
-            st.error("Проблем при зареждането на данните.")
+            st.error("Грешка при зареждане на данните.")
+
     return {
         "students": [],
         "lessons": [],
@@ -42,15 +55,21 @@ def save_data():
 data = load_data()
 
 
-# ---------------- HELPERS ----------------
+# =====================================
+# ПОМОЩНИ ФУНКЦИИ
+# =====================================
 
 def get_average(student_id):
     grades = [
-        g["grade"] for g in data["grades"]
+        g["grade"]
+        for g in data["grades"]
         if g["student_id"] == student_id
     ]
 
-    return round(sum(grades) / len(grades), 2) if grades else 0
+    if not grades:
+        return 0
+
+    return round(sum(grades) / len(grades), 2)
 
 
 def get_student_name(student_id):
@@ -61,9 +80,142 @@ def get_student_name(student_id):
     return "Неизвестен ученик"
 
 
-# ---------------- SIDEBAR ----------------
+def get_ranking():
+    ranking = []
 
-st.sidebar.title("📚 Меню")
+    for student in data["students"]:
+        avg = get_average(student["id"])
+
+        if avg > 0:
+            ranking.append({
+                "Име": student["name"],
+                "Клас": student["class"],
+                "Среден успех": avg
+            })
+
+    return sorted(
+        ranking,
+        key=lambda x: x["Среден успех"],
+        reverse=True
+    )
+
+
+# =====================================
+# AI ЧАТБОТ - TRANSFORMERS
+# =====================================
+
+@st.cache_resource
+def load_ai_model():
+
+    tokenizer = AutoTokenizer.from_pretrained(
+        MODEL_NAME
+    )
+
+    model = AutoModelForCausalLM.from_pretrained(
+        MODEL_NAME,
+        torch_dtype=torch.float32
+    )
+
+    model.to("cpu")
+    model.eval()
+
+    return tokenizer, model
+
+
+def get_school_context():
+
+    context = "Информация от училищния дневник:\n"
+
+    context += "\nУЧЕНИЦИ:\n"
+
+    for s in data["students"]:
+        context += (
+            f"- {s['name']}, клас {s['class']}, "
+            f"среден успех {get_average(s['id'])}\n"
+        )
+
+    context += "\nОЦЕНКИ:\n"
+
+    for g in data["grades"]:
+        context += (
+            f"- {get_student_name(g['student_id'])}: "
+            f"{g['subject']} - {g['grade']}\n"
+        )
+
+    context += "\nУРОЦИ:\n"
+
+    for l in data["lessons"]:
+        context += (
+            f"- {l['title']}, предмет {l['subject']}\n"
+        )
+
+    return context
+
+
+def generate_ai_response():
+
+    tokenizer, model = load_ai_model()
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Ти си AI помощник на учител. "
+                "Говориш на български език. "
+                "Отговаряй ясно, кратко и любезно. "
+                "Помагай с училищни въпроси, "
+                "уроци, упражнения и идеи за преподаване. "
+                "Използвай информацията от дневника, "
+                "когато те питат за ученици и оценки. "
+                "Не измисляй ученици и оценки.\n\n"
+                + get_school_context()
+            )
+        }
+    ]
+
+    messages.extend(
+        st.session_state.ai_history[-8:]
+    )
+
+    prompt = tokenizer.apply_chat_template(
+        messages,
+        tokenize=False,
+        add_generation_prompt=True
+    )
+
+    inputs = tokenizer(
+        prompt,
+        return_tensors="pt",
+        truncation=True,
+        max_length=2048
+    )
+
+    with torch.no_grad():
+        outputs = model.generate(
+            **inputs,
+            max_new_tokens=180,
+            do_sample=True,
+            temperature=0.7,
+            top_p=0.9,
+            pad_token_id=tokenizer.eos_token_id
+        )
+
+    generated = outputs[
+        0,
+        inputs["input_ids"].shape[1]:
+    ]
+
+    return tokenizer.decode(
+        generated,
+        skip_special_tokens=True
+    ).strip()
+
+
+# =====================================
+# МЕНЮ
+# =====================================
+
+st.sidebar.title("📚 УЧИТЕЛСКИ ДНЕВНИК")
 
 page = st.sidebar.radio(
     "Избери страница:",
@@ -73,60 +225,63 @@ page = st.sidebar.radio(
         "📖 Уроци",
         "📝 Оценки",
         "🏆 Класация",
-        "📊 Статистика"
+        "📊 Статистика",
+        "🤖 AI Чатбот"
     ]
 )
 
 
-# ---------------- HOME ----------------
+# =====================================
+# НАЧАЛО
+# =====================================
 
 if page == "🏠 Начало":
 
-    st.header("Добре дошли в учителския дневник!")
+    st.title("📚 Учителски дневник")
+
+    st.write("Добре дошли във вашето приложение!")
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("👨‍🎓 Ученици", len(data["students"]))
-    col2.metric("📖 Уроци", len(data["lessons"]))
-    col3.metric("📝 Оценки", len(data["grades"]))
+    col1.metric("Ученици", len(data["students"]))
+    col2.metric("Уроци", len(data["lessons"]))
+    col3.metric("Оценки", len(data["grades"]))
 
-    averages = [
-        get_average(s["id"])
-        for s in data["students"]
-        if get_average(s["id"]) > 0
-    ]
+    ranking = get_ranking()
 
-    if averages:
-        st.metric(
-            "Среден успех на класа",
-            round(sum(averages) / len(averages), 2)
+    if ranking:
+        avg = round(
+            sum(x["Среден успех"] for x in ranking)
+            / len(ranking), 2
         )
+
+        st.metric("Среден успех на класа", avg)
+
+    st.divider()
 
     st.subheader("Последни оценки")
 
-    if data["grades"]:
-        for g in data["grades"][-5:][::-1]:
-            st.write(
-                f"👤 {get_student_name(g['student_id'])} "
-                f"— {g['subject']} — оценка: {g['grade']}"
-            )
-    else:
-        st.info("Все още няма добавени оценки.")
+    for g in data["grades"][-5:][::-1]:
+        st.write(
+            f"{get_student_name(g['student_id'])} "
+            f"— {g['subject']} — **{g['grade']}**"
+        )
 
 
-# ---------------- STUDENTS ----------------
+# =====================================
+# УЧЕНИЦИ
+# =====================================
 
 elif page == "👨‍🎓 Ученици":
 
-    st.header("👨‍🎓 Управление на ученици")
+    st.title("👨‍🎓 Ученици")
 
-    # ADD STUDENT
-
-    st.subheader("➕ Добавяне на ученик")
+    st.subheader("Добавяне на ученик")
 
     with st.form("student_form"):
+
         name = st.text_input("Име и фамилия")
-        student_class = st.text_input("Клас (например 8А)")
+        student_class = st.text_input("Клас")
 
         submitted = st.form_submit_button("Добави ученик")
 
@@ -151,10 +306,9 @@ elif page == "👨‍🎓 Ученици":
             else:
                 st.warning("Попълни всички полета.")
 
-    # STUDENT LIST
-
     st.divider()
-    st.subheader("📋 Списък с ученици")
+
+    st.subheader("Списък с ученици")
 
     if data["students"]:
 
@@ -168,37 +322,30 @@ elif page == "👨‍🎓 Ученици":
             for s in data["students"]
         ])
 
-        st.dataframe(df, use_container_width=True)
+        st.dataframe(
+            df,
+            use_container_width=True,
+            hide_index=True
+        )
 
-    else:
-        st.info("Няма добавени ученици.")
+        st.divider()
 
-    # DELETE STUDENT
+        st.subheader("Изтриване на ученик")
 
-    st.divider()
-    st.subheader("🗑️ Изтриване на ученик")
-
-    if data["students"]:
-
-        student_to_delete = st.selectbox(
-            "Избери ученик за изтриване",
+        selected = st.selectbox(
+            "Избери ученик",
             data["students"],
-            format_func=lambda s: (
-                f"{s['name']} ({s['class']}) - ID: {s['id']}"
-            ),
-            key="delete_student"
+            format_func=lambda s:
+                f"{s['name']} ({s['class']}) - ID {s['id']}"
         )
 
-        confirm_delete = st.checkbox(
-            "Потвърждавам, че искам да изтрия този ученик.",
-            key="confirm_delete_student"
-        )
+        confirm = st.checkbox("Потвърждавам изтриването")
 
-        if st.button("🗑️ Изтрий ученика", type="primary"):
+        if st.button("🗑️ Изтрий ученика"):
 
-            if confirm_delete:
+            if confirm:
 
-                student_id = student_to_delete["id"]
+                student_id = selected["id"]
 
                 data["students"] = [
                     s for s in data["students"]
@@ -211,27 +358,29 @@ elif page == "👨‍🎓 Ученици":
                 ]
 
                 save_data()
-                st.success("Ученикът и неговите оценки са изтрити!")
+                st.success("Ученикът е изтрит!")
                 st.rerun()
 
             else:
-                st.warning("Първо потвърди изтриването.")
+                st.warning("Потвърди изтриването.")
 
     else:
-        st.info("Няма ученици за изтриване.")
+        st.info("Няма добавени ученици.")
 
 
-# ---------------- LESSONS ----------------
+# =====================================
+# УРОЦИ
+# =====================================
 
 elif page == "📖 Уроци":
 
-    st.header("📖 Управление на уроци")
+    st.title("📖 Уроци")
 
     with st.form("lesson_form"):
 
         title = st.text_input("Заглавие на урока")
         subject = st.text_input("Предмет")
-        description = st.text_area("Описание на урока")
+        description = st.text_area("Описание")
 
         submitted = st.form_submit_button("Добави урок")
 
@@ -250,54 +399,45 @@ elif page == "📖 Уроци":
                 st.rerun()
 
             else:
-                st.warning("Въведи заглавие и предмет.")
+                st.warning("Попълни заглавие и предмет.")
 
     st.divider()
-    st.subheader("📚 Всички уроци")
 
-    if data["lessons"]:
+    for i, lesson in enumerate(data["lessons"]):
 
-        for i, lesson in enumerate(data["lessons"]):
+        with st.expander(lesson["title"]):
 
-            with st.expander(lesson["title"]):
+            st.write("Предмет:", lesson["subject"])
+            st.write("Описание:", lesson["description"])
 
-                st.write("Предмет:", lesson["subject"])
-                st.write("Описание:", lesson["description"])
+            if st.button("Изтрий урок", key=f"lesson_{i}"):
 
-                if st.button("🗑️ Изтрий урок", key=f"delete_lesson_{i}"):
-
-                    data["lessons"].pop(i)
-                    save_data()
-                    st.rerun()
-
-    else:
-        st.info("Няма добавени уроци.")
+                data["lessons"].pop(i)
+                save_data()
+                st.rerun()
 
 
-# ---------------- GRADES ----------------
+# =====================================
+# ОЦЕНКИ
+# =====================================
 
 elif page == "📝 Оценки":
 
-    st.header("📝 Управление на оценки")
+    st.title("📝 Оценки")
 
-    if not data["students"]:
-
-        st.warning("Първо трябва да добавиш ученици.")
-
-    else:
-
-        st.subheader("➕ Добавяне на оценка")
+    if data["students"]:
 
         with st.form("grade_form"):
 
-            student_options = {
-                f"{s['name']} ({s['class']}) - ID: {s['id']}": s["id"]
+            options = {
+                f"{s['name']} ({s['class']}) ID:{s['id']}":
+                s["id"]
                 for s in data["students"]
             }
 
-            selected_student = st.selectbox(
-                "Избери ученик",
-                list(student_options.keys())
+            selected = st.selectbox(
+                "Ученик",
+                list(options.keys())
             )
 
             subject = st.text_input("Предмет")
@@ -314,7 +454,7 @@ elif page == "📝 Оценки":
                 if subject.strip():
 
                     data["grades"].append({
-                        "student_id": student_options[selected_student],
+                        "student_id": options[selected],
                         "subject": subject.strip(),
                         "grade": grade
                     })
@@ -326,123 +466,91 @@ elif page == "📝 Оценки":
                 else:
                     st.warning("Въведи предмет.")
 
-    # ALL GRADES
+    else:
+        st.warning("Първо добави ученик.")
 
     st.divider()
-    st.subheader("📋 Всички оценки")
 
-    if data["grades"]:
+    st.subheader("Всички оценки")
 
-        for i, g in enumerate(data["grades"]):
+    for i, g in enumerate(data["grades"]):
 
-            col1, col2 = st.columns([4, 1])
+        col1, col2 = st.columns([5, 1])
 
-            col1.write(
-                f"👤 {get_student_name(g['student_id'])} "
-                f"| {g['subject']} | Оценка: {g['grade']}"
-            )
+        col1.write(
+            f"{get_student_name(g['student_id'])} "
+            f"| {g['subject']} | Оценка: {g['grade']}"
+        )
 
-            if col2.button("🗑️", key=f"delete_grade_{i}"):
+        if col2.button("🗑️", key=f"grade_{i}"):
 
-                data["grades"].pop(i)
-                save_data()
-                st.rerun()
-
-    else:
-        st.info("Няма записани оценки.")
+            data["grades"].pop(i)
+            save_data()
+            st.rerun()
 
 
-# ---------------- RANKING ----------------
+# =====================================
+# КЛАСАЦИЯ
+# =====================================
 
 elif page == "🏆 Класация":
 
-    st.header("🏆 Класация на учениците")
+    st.title("🏆 Класация")
 
-    ranking = []
-
-    for student in data["students"]:
-
-        avg = get_average(student["id"])
-
-        if avg > 0:
-
-            ranking.append({
-                "Ученик": student["name"],
-                "Клас": student["class"],
-                "Среден успех": avg
-            })
+    ranking = get_ranking()
 
     if ranking:
 
-        df = pd.DataFrame(ranking)
+        st.dataframe(
+            pd.DataFrame(ranking),
+            use_container_width=True,
+            hide_index=True
+        )
 
-        df = df.sort_values(
-            by="Среден успех",
-            ascending=False
-        ).reset_index(drop=True)
+        st.success(
+            f"🥇 Най-висок успех: {ranking[0]['Име']} "
+            f"({ranking[0]['Среден успех']})"
+        )
 
-        df.index += 1
-
-        st.dataframe(df, use_container_width=True)
-
-        best = df.iloc[0]
-        worst = df.iloc[-1]
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-
-            st.success(
-                f"🥇 Най-висок успех: {best['Ученик']}\n\n"
-                f"Среден успех: {best['Среден успех']}"
-            )
-
-        with col2:
-
-            st.warning(
-                f"📉 Най-нисък успех: {worst['Ученик']}\n\n"
-                f"Среден успех: {worst['Среден успех']}"
-            )
+        st.warning(
+            f"📉 Най-нисък успех: {ranking[-1]['Име']} "
+            f"({ranking[-1]['Среден успех']})"
+        )
 
     else:
-        st.info("Няма ученици с въведени оценки.")
+        st.info("Няма оценки за класиране.")
 
 
-# ---------------- STATISTICS ----------------
+# =====================================
+# СТАТИСТИКА
+# =====================================
 
 elif page == "📊 Статистика":
 
-    st.header("📊 Статистика на класа")
+    st.title("📊 Статистика")
 
     if data["grades"]:
 
-        all_grades = [
-            g["grade"] for g in data["grades"]
-        ]
+        grades = [g["grade"] for g in data["grades"]]
 
         col1, col2, col3 = st.columns(3)
 
-        col1.metric("Най-висока оценка", max(all_grades))
-        col2.metric("Най-ниска оценка", min(all_grades))
-
+        col1.metric("Най-висока оценка", max(grades))
+        col2.metric("Най-ниска оценка", min(grades))
         col3.metric(
             "Средна оценка",
-            round(sum(all_grades) / len(all_grades), 2)
+            round(sum(grades) / len(grades), 2)
         )
 
-        st.divider()
-        st.subheader("📚 Средни оценки по предмети")
+        st.subheader("Оценки по предмети")
 
         grades_df = pd.DataFrame(data["grades"])
 
-        subject_stats = grades_df.groupby(
-            "subject"
-        )["grade"].mean()
+        st.bar_chart(
+            grades_df.groupby("subject")["grade"].mean()
+        )
 
-        st.bar_chart(subject_stats)
-
-        st.divider()
-        st.subheader("👨‍🎓 Сравнение между учениците")
+        st.subheader("Среден успех на учениците")
 
         student_stats = pd.DataFrame([
             {
@@ -454,10 +562,67 @@ elif page == "📊 Статистика":
         ])
 
         if not student_stats.empty:
-
             st.bar_chart(
                 student_stats.set_index("Ученик")
             )
 
     else:
-        st.info("Добави оценки, за да видиш статистиката.")
+        st.info("Няма въведени оценки.")
+
+
+# =====================================
+# AI ЧАТБОТ
+# =====================================
+
+elif page == "🤖 AI Чатбот":
+
+    st.title("🤖 AI Асистент на госпожата")
+
+    st.write(
+        "Здравейте! Можете да ме питате за ученици, "
+        "оценки, уроци или да поискате идеи за преподаване."
+    )
+
+    st.info(
+        "Локален AI модел Qwen. Не се използва API ключ."
+    )
+
+    if "ai_history" not in st.session_state:
+        st.session_state.ai_history = []
+
+    for message in st.session_state.ai_history:
+
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    question = st.chat_input("Напишете съобщение...")
+
+    if question:
+
+        st.session_state.ai_history.append({
+            "role": "user",
+            "content": question
+        })
+
+        with st.spinner("AI подготвя отговор..."):
+
+            try:
+                answer = generate_ai_response()
+
+                if not answer:
+                    answer = "Не успях да генерирам отговор."
+
+            except Exception as error:
+                answer = f"Грешка: {error}"
+
+        st.session_state.ai_history.append({
+            "role": "assistant",
+            "content": answer
+        })
+
+        st.rerun()
+
+    if st.button("Изчисти разговора"):
+
+        st.session_state.ai_history = []
+        st.rerun()
