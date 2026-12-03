@@ -57,7 +57,7 @@ def get_school_context():
 
 # ---------------- AI CHATBOT ----------------
 
-elif page == "🤖 AI Асистент":
+
 
     st.header("🤖 AI Асистент на учителя")
 
