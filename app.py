@@ -22,14 +22,28 @@ st.markdown("""
 :root { --ink:#172033; --muted:#758097; --line:#e9edf4; --blue:#536dfe; --bg:#f5f7fb; }
 html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
 .stApp { background:var(--bg); color:var(--ink); }
-[data-testid="stSidebar"] { background:#151c2d; border-right:1px solid #252e43; }
+[data-testid="stSidebar"] {
+    background:linear-gradient(180deg,#151c2d 0%,#202c48 100%);
+    border-right:1px solid #303d5c;
+    min-width:330px !important;
+    width:330px !important;
+}
+[data-testid="stSidebar"] > div { width:330px !important; }
 [data-testid="stSidebar"] * { color:#edf1ff !important; }
-[data-testid="stSidebar"] .stRadio label { padding:8px 10px; border-radius:10px; }
+[data-testid="stSidebar"] .stRadio label {
+    padding:12px 12px; border-radius:12px; font-size:16px !important;
+    font-weight:600; min-height:46px;
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h2 {
+    font-size:27px !important; font-weight:800 !important; letter-spacing:-.7px;
+}
+[data-testid="stSidebar"] .stRadio [role="radiogroup"] { gap:8px; }
+[data-testid="stSidebar"] .stRadio label:hover { background:#ffffff14; }
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color:#aeb8d0 !important; }
-.block-container { padding-top:2rem; padding-bottom:3rem; max-width:1450px; }
+.block-container { padding:2.4rem 3rem 3.5rem 3rem; max-width:1600px; }
 h1,h2,h3 { font-family:'Manrope',sans-serif !important; letter-spacing:-.03em; }
 h1 { font-weight:800 !important; }
-.hero { background:linear-gradient(120deg,#202b49,#364a83); padding:25px 28px; border-radius:22px; color:white; margin-bottom:22px; box-shadow:0 12px 30px #26375a20; }
+.hero { background:linear-gradient(120deg,#202b49,#536dfe); padding:32px 34px; border-radius:24px; color:white; margin-bottom:26px; box-shadow:0 14px 34px #26375a25; }
 .hero h1 { color:white; margin:0 0 6px 0; font-size:30px; }
 .hero p { color:#d5def7; margin:0; }
 .metric-card { background:white; border:1px solid var(--line); padding:18px 20px; border-radius:17px; box-shadow:0 4px 16px #18284a08; min-height:110px; }
@@ -56,7 +70,7 @@ def db():
 def init_db():
     with db() as c:
         c.execute("""CREATE TABLE IF NOT EXISTS students(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, class_name TEXT DEFAULT '5.А',
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, class_name TEXT DEFAULT '9.Б',
             created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
         c.execute("""CREATE TABLE IF NOT EXISTS subjects(
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
@@ -70,6 +84,8 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT, subject_id INTEGER NOT NULL,
             lesson_date TEXT NOT NULL, topic TEXT NOT NULL, homework TEXT DEFAULT '',
             FOREIGN KEY(subject_id) REFERENCES subjects(id))""")
+        # Миграция от предишната версия: премести предварително заредените ученици в 9.Б.
+        c.execute("UPDATE students SET class_name='9.Б' WHERE class_name IN ('5.А', '9.А')")
         count = c.execute("SELECT COUNT(*) FROM students").fetchone()[0]
         if count == 0:
             names = [
@@ -81,7 +97,7 @@ def init_db():
                 "Самуил Василев","Йоана Николова","Петър Тодоров","Александра Стоянова",
                 "Димитър Киров","Николета Иванова","Стефан Георгиев"
             ]
-            c.executemany("INSERT INTO students(name,class_name) VALUES(?, '5.А')", [(n,) for n in names])
+            c.executemany("INSERT INTO students(name,class_name) VALUES(?, '9.Б')", [(n,) for n in names])
         if c.execute("SELECT COUNT(*) FROM subjects").fetchone()[0] == 0:
             c.executemany("INSERT INTO subjects(name,min_grades) VALUES(?,?)", [
                 ("Български език и литература", 2), ("Математика", 2),
@@ -154,7 +170,7 @@ with st.sidebar:
     ], label_visibility="visible")
     st.markdown("---")
     st.caption("Локално приложение • Данните се пазят в SQLite")
-    st.caption("Клас: 5.А • 27 ученици")
+    st.caption("Клас: 9.Б • 27 ученици")
 
 students_df = students()
 subjects_df = subjects()
@@ -215,12 +231,12 @@ elif page == "👩‍🎓 Ученици":
         st.subheader("Добави ученик")
         with st.form("add_student", clear_on_submit=True):
             name = st.text_input("Име и фамилия")
-            class_name = st.text_input("Клас", value="5.А")
+            class_name = st.text_input("Клас", value="9.Б")
             submitted = st.form_submit_button("Добави ученик", type="primary")
             if submitted:
                 if name.strip():
                     try:
-                        with db() as c: c.execute("INSERT INTO students(name,class_name) VALUES(?,?)",(name.strip(),class_name.strip() or "5.А"))
+                        with db() as c: c.execute("INSERT INTO students(name,class_name) VALUES(?,?)",(name.strip(),class_name.strip() or "9.Б"))
                         st.success("Ученикът е добавен.")
                         st.rerun()
                     except sqlite3.IntegrityError:
@@ -407,7 +423,14 @@ elif page == "📊 Статистика":
 # ---------- GITI Assistant ----------
 elif page == "🤖 GITI асистент":
     header("GITI — твоят учителски асистент", "Работи локално с данните в дневника. Не е необходим API ключ.")
-    st.info("GITI е вграденият помощник на дневника с готови команди и анализ на записаните данни. Той не е облачен AI модел и не може да води свободен разговор като ChatGPT.")
+    st.markdown("""
+    <div class="panel">
+      <h3 style="margin-top:0">💬 Попитай GITI</h3>
+      <p class="small-muted">Пиши на български с нормални изречения — не е нужно да използваш специални команди.
+      GITI може да анализира дневника, да прави отчети и да помага с често срещани учебни въпроси.</p>
+    </div>
+    """, unsafe_allow_html=True)
+    st.caption("Важно: GITI работи без API ключ чрез вградени правила и локалните данни на дневника. Това не е голям генеративен AI модел и не може надеждно да отговори на абсолютно всеки въпрос.")
     if "chat_history" not in st.session_state: st.session_state.chat_history=[]
     st.markdown("**Можеш да попиташ например:**")
     examples=["Кой е на първо място?","Кой има най-висок успех по математика?","Кой има нужда от още оценки?","Направи отчет за Мария Иванова","Колко оценки има по български език?"]
@@ -443,7 +466,7 @@ elif page == "🤖 GITI асистент":
     st.markdown("---")
     for item in st.session_state.chat_history:
         with st.chat_message(item["role"]):st.markdown(item["content"])
-    prompt=st.chat_input("Напиши въпрос към GITI...")
+    prompt=st.chat_input("Напиши въпрос на български — за дневника или друга тема...")
     if "giti_prompt" in st.session_state:
         prompt=st.session_state.pop("giti_prompt")
     if prompt:
@@ -505,10 +528,22 @@ elif page == "🤖 GITI асистент":
                 answer=f"Средният успех на класа от всички въведени оценки е **{grades_df.grade.mean():.2f}**." if not grades_df.empty else "Все още няма въведени оценки."
         elif any(k in q for k in ["здравей","здрасти","привет","hello"]):
             answer="Здравей! Аз съм GITI. Мога да направя класация, отчет за ученик, справка за среден успех и проверка кой има нужда от още оценки."
-        elif any(k in q for k in ["помощ","какво можеш","команди"]):
-            answer="Мога да:\n- покажа класацията и първото място;\n- намеря лидера по конкретен предмет;\n- проверя кой има нужда от още оценки според зададения минимум;\n- направя отчет за ученик по всички предмети;\n- изчисля среден успех и брой оценки."
+        elif any(k in q for k in ["помощ","какво можеш","команди","как работиш"]):
+            answer="Мога да:\n- покажа класацията и първото място;\n- намеря лидера по конкретен предмет;\n- проверя кой има нужда от още оценки според зададения минимум;\n- направя отчет за ученик по всички предмети;\n- изчисля среден успех и брой оценки;\n- отговарям на някои често срещани учебни и общи въпроси на български.\n\nПиши ми въпроса си в полето за чат."
+        elif any(k in q for k in ["фотосинтеза","хлорофил"]):
+            answer="Фотосинтезата е процес, при който зелените растения използват светлинната енергия, за да превръщат вода и въглероден диоксид в хранителни вещества (глюкоза), като отделят кислород. Процесът протича основно в хлоропластите, където се намира хлорофилът."
+        elif any(k in q for k in ["питагор","питагорова теорема"]):
+            answer="Питагоровата теорема важи за правоъгълен триъгълник: квадратът на хипотенузата е равен на сбора от квадратите на двата катета. Формулата е **a² + b² = c²**, където **c** е хипотенузата."
+        elif any(k in q for k in ["нютон","втори закон на ню"]):
+            answer="Вторият закон на Нютон описва връзката между сила, маса и ускорение: **F = m · a**. При една и съща маса по-голямата сила причинява по-голямо ускорение."
+        elif "столица на българия" in q:
+            answer="Столицата на България е **София**."
+        elif any(k in q for k in ["благодаря","мерси"]):
+            answer="Моля! Радвам се, че съм полезен. 😊"
+        elif any(k in q for k in ["как си","какво правиш"]):
+            answer="Добре съм и съм готов да помогна! Мога да проверя дневника или да обсъдим учебен въпрос. 😊"
         else:
-            answer="Не разпознах заявката. Опитай: „Кой е на първо място?“, „Кой има нужда от още оценки?“ или „Направи отчет за [име и фамилия]“."
+            answer="Разбирам въпроса ти. В тази версия нямам свързан генеративен AI модел, затова не мога да отговоря надеждно на всяка свободна тема. Мога да помагам с данните от дневника и с някои учебни въпроси. Опитай да зададеш въпроса по-конкретно или напиши „Какво можеш?“ за примерите."
         st.session_state.chat_history.append({"role":"assistant","content":answer})
         st.rerun()
     if st.button("Изчисти разговора"):
