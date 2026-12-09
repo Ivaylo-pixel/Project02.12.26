@@ -58,7 +58,201 @@ div[data-testid="stForm"] { background:white; border:1px solid var(--line); padd
 .stButton button { border-radius:10px; }
 [data-testid="stDataFrame"] { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
 hr { border-color:var(--line); }
+
+/* Бели полета със син текст — важи за всички форми */
+.stApp input,
+.stApp textarea,
+.stApp [data-baseweb="select"] > div,
+.stApp [data-testid="stDateInput"] input,
+.stApp [data-testid="stNumberInput"] input {
+    background: #ffffff !important;
+    color: #1762c4 !important;
+    -webkit-text-fill-color: #1762c4 !important;
+    border: 1.5px solid #9bbce8 !important;
+    border-radius: 10px !important;
+    opacity: 1 !important;
+}
+.stApp [data-baseweb="select"] *,
+.stApp [role="option"],
+.stApp [role="listbox"] *,
+.stApp input,
+.stApp textarea {
+    color: #1762c4 !important;
+    -webkit-text-fill-color: #1762c4 !important;
+    opacity: 1 !important;
+}
+.stApp input::placeholder,
+.stApp textarea::placeholder {
+    color: #6f91bd !important;
+    -webkit-text-fill-color: #6f91bd !important;
+    opacity: 1 !important;
+}
+.stApp [data-testid="stFileUploader"] section {
+    background: #ffffff !important;
+    border: 2px dashed #8db4e8 !important;
+    border-radius: 12px !important;
+}
+.stApp [data-testid="stFileUploader"] section *,
+.stApp [data-testid="stFileUploader"] small,
+.stApp [data-testid="stFileUploader"] span,
+.stApp [data-testid="stFileUploader"] p {
+    color: #1762c4 !important;
+    opacity: 1 !important;
+}
+.stApp [data-testid="stFileUploader"] button {
+    background: #eaf2ff !important;
+    color: #1762c4 !important;
+    border: 1px solid #9bbce8 !important;
+}
+.stApp [data-testid="stFileUploader"] button * {
+    color: #1762c4 !important;
+}
+.stApp [data-testid="stChatInput"] textarea {
+    background: #ffffff !important;
+    color: #1762c4 !important;
+    -webkit-text-fill-color: #1762c4 !important;
+    border: 2px solid #8db4e8 !important;
+}
+.stApp [data-testid="stChatInput"] textarea::placeholder {
+    color: #6f91bd !important;
+    -webkit-text-fill-color: #6f91bd !important;
+}
+.stApp [data-testid="stWidgetLabel"],
+.stApp [data-testid="stWidgetLabel"] p,
+.stApp label {
+    color: #263653 !important;
+    opacity: 1 !important;
+}
+
 </style>
+
+<style>
+/* GITI: по-висок контраст и по-големи контроли */
+.stApp, [data-testid="stAppViewContainer"] {
+    background: #f3f6fc !important;
+    color: #172033 !important;
+}
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li,
+[data-testid="stCaptionContainer"],
+[data-testid="stWidgetLabel"],
+[data-testid="stWidgetLabel"] p,
+label, legend {
+    color: #26334b !important;
+    opacity: 1 !important;
+    font-weight: 600 !important;
+}
+[data-testid="stExpander"] {
+    background: #ffffff !important;
+    border: 2px solid #d8e0ef !important;
+    border-radius: 16px !important;
+    overflow: hidden !important;
+}
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary span,
+[data-testid="stExpander"] summary p {
+    color: #ffffff !important;
+    background: #263653 !important;
+    font-size: 16px !important;
+    font-weight: 800 !important;
+}
+[data-testid="stExpander"] summary {
+    padding: 16px 18px !important;
+}
+[data-testid="stExpander"] [data-testid="stExpanderDetails"] {
+    background: #ffffff !important;
+    padding: 22px !important;
+}
+.stButton > button,
+.stFormSubmitButton > button {
+    background: #263653 !important;
+    color: #ffffff !important;
+    border: 1px solid #263653 !important;
+    border-radius: 12px !important;
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    min-height: 52px !important;
+    padding: 12px 16px !important;
+    opacity: 1 !important;
+}
+.stButton > button p,
+.stFormSubmitButton > button p,
+.stButton > button span,
+.stFormSubmitButton > button span {
+    color: #ffffff !important;
+    opacity: 1 !important;
+}
+.stButton > button:hover,
+.stFormSubmitButton > button:hover {
+    background: #405b91 !important;
+    border-color: #405b91 !important;
+}
+[data-testid="stFileUploader"] section {
+    background: #eef3ff !important;
+    border: 2px dashed #647fbd !important;
+    border-radius: 14px !important;
+    padding: 18px !important;
+}
+[data-testid="stFileUploader"] section *,
+[data-testid="stFileUploader"] small,
+[data-testid="stFileUploader"] span,
+[data-testid="stFileUploader"] p {
+    color: #263653 !important;
+    opacity: 1 !important;
+    font-weight: 600 !important;
+}
+[data-testid="stFileUploader"] button {
+    background: #536dfe !important;
+    color: #ffffff !important;
+    border: 0 !important;
+    min-height: 44px !important;
+    font-weight: 800 !important;
+}
+[data-testid="stFileUploader"] button * {
+    color: #ffffff !important;
+}
+[data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+[data-testid="stDateInput"] input,
+[data-testid="stTextInput"] input,
+[data-testid="stTextArea"] textarea {
+    background: #ffffff !important;
+    color: #172033 !important;
+    border: 1.5px solid #cbd5e5 !important;
+    border-radius: 10px !important;
+    font-size: 16px !important;
+    min-height: 48px !important;
+}
+[data-testid="stSelectbox"] *,
+[data-testid="stDateInput"] *,
+[data-testid="stTextInput"] *,
+[data-testid="stTextArea"] * {
+    opacity: 1 !important;
+}
+[data-testid="stChatInput"] textarea {
+    background: #ffffff !important;
+    color: #172033 !important;
+    border: 2px solid #9aabd0 !important;
+    border-radius: 14px !important;
+    font-size: 17px !important;
+    min-height: 58px !important;
+}
+[data-testid="stChatInput"] textarea::placeholder {
+    color: #65728a !important;
+    opacity: 1 !important;
+}
+[data-testid="stChatInput"] button {
+    background: #536dfe !important;
+    color: #ffffff !important;
+}
+[data-testid="stAlert"] p {
+    color: #26334b !important;
+    font-weight: 600 !important;
+}
+.metric-card, .panel {
+    color: #172033 !important;
+}
+</style>
+
 """, unsafe_allow_html=True)
 
 # ---------- Database ----------
