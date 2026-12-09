@@ -279,6 +279,32 @@ label, legend {
     fill: #1762c4 !important;
 }
 
+
+/* Информационните съобщения: само ЕДНА външна рамка */
+[data-testid="stAlert"] {
+    background: #ffffff !important;
+    border: 1.5px solid #c9dcf5 !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+    outline: none !important;
+    padding: 10px 14px !important;
+}
+[data-testid="stAlert"] > div,
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"],
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"] > div {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+[data-testid="stAlert"] p,
+[data-testid="stAlert"] span,
+[data-testid="stAlert"] div {
+    color: #1762c4 !important;
+    opacity: 1 !important;
+}
+
 </style>
 
 """, unsafe_allow_html=True)
