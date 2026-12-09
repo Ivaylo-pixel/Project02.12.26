@@ -1,4 +1,4 @@
-           import streamlit as st
+import streamlit as st
 import sqlite3
 import pandas as pd
 import re
@@ -98,7 +98,7 @@ def read_df(query, params=()):
 
 def students():
     return read_df("SELECT * FROM students ORDER BY name")
-    
+
 def subjects():
     return read_df("SELECT * FROM subjects ORDER BY name")
 
@@ -198,7 +198,7 @@ if page == "🏠 Начало":
         if st.button("➕ Добави оценка", use_container_width=True):
             st.session_state["quick_grade"] = True
             st.rerun()
-             with q2:
+    with q2:
         if st.button("🏆 Виж класацията", use_container_width=True):
             st.session_state["go_ranking"] = True
             st.rerun()
@@ -298,7 +298,7 @@ elif page == "📝 Оценки":
             if filter_subject!="Всички": filtered=filtered[filtered.subject==filter_subject]
             if filter_student!="Всички": filtered=filtered[filtered.student==filter_student]
             st.dataframe(filtered[["student","subject","grade","grade_date","note"]].rename(columns={
-             "student":"Ученик","subject":"Предмет","grade":"Оценка","grade_date":"Дата","note":"Бележка"
+                "student":"Ученик","subject":"Предмет","grade":"Оценка","grade_date":"Дата","note":"Бележка"
             }), use_container_width=True, hide_index=True)
             with st.expander("Изтриване на грешно въведена оценка"):
                 gid = st.selectbox("Избери запис (ID · ученик · предмет · оценка)", filtered.id.tolist(),
@@ -398,7 +398,7 @@ elif page == "📊 Статистика":
         st.subheader("Кой има нужда от още оценки?")
         missing=[]
         for row in subject_avgs.itertuples():
-              min_req=int(subjects_df.loc[subjects_df.id==row.subject_id,"min_grades"].iloc[0])
+            min_req=int(subjects_df.loc[subjects_df.id==row.subject_id,"min_grades"].iloc[0])
             if row.grade_count<min_req:
                 missing.append({"Ученик":row.student,"Предмет":row.subject,"Има":row.grade_count,"Минимум":min_req,"Още нужни":min_req-row.grade_count})
         if missing:st.dataframe(pd.DataFrame(missing),hide_index=True,use_container_width=True)
@@ -498,7 +498,7 @@ elif page == "🤖 GITI асистент":
             found=None
             for name in students_df.name.tolist():
                 if name.lower() in q:found=name;break
-                    if found:
+            if found:
                 sr=summary_df[summary_df.name==found].iloc[0]
                 answer=f"Средният успех на **{found}** от всички въведени оценки е **{avg_text(sr.average)}**."
             else:
