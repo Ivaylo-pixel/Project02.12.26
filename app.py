@@ -251,6 +251,34 @@ label, legend {
 .metric-card, .panel {
     color: #172033 !important;
 }
+
+/* Поправка: информационните съобщения да са с бял фон и четлив син текст */
+[data-testid="stAlert"],
+[data-testid="stAlert"] > div,
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"] {
+    background: #ffffff !important;
+    color: #1762c4 !important;
+    border: 1px solid #c9dcf5 !important;
+    border-radius: 12px !important;
+}
+[data-testid="stAlert"] p,
+[data-testid="stAlert"] span,
+[data-testid="stAlert"] div {
+    color: #1762c4 !important;
+    opacity: 1 !important;
+}
+/* Запазваме белия текст в сините заглавни банери */
+.hero p,
+.hero [data-testid="stMarkdownContainer"] p {
+    color: #eaf0ff !important;
+    opacity: 1 !important;
+}
+/* Текстът в помощните/празните състояния да е четлив */
+[data-testid="stAlert"] svg {
+    color: #1762c4 !important;
+    fill: #1762c4 !important;
+}
+
 </style>
 
 """, unsafe_allow_html=True)
