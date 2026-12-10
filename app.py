@@ -177,6 +177,52 @@ def init_db():
 init_db()
 
 
+def seed_demo_grades():
+    """Добавя примерни оценки само ако дневникът все още няма нито една оценка."""
+    with db() as c:
+        if c.execute("SELECT COUNT(*) FROM grades").fetchone()[0] > 0:
+            return
+
+        student_rows = c.execute(
+            "SELECT id, name FROM students WHERE class_name='9.Б' ORDER BY id"
+        ).fetchall()
+        subject_rows = c.execute(
+            "SELECT id, name FROM subjects ORDER BY id"
+        ).fetchall()
+
+        if not student_rows or not subject_rows:
+            return
+
+        today = date.today()
+        demo_rows = []
+
+        # За всеки ученик се добавят между 2 и 6 примерни оценки.
+        # Стойностите и датите са демонстрационни, не са реални оценки.
+        for student_index, student in enumerate(student_rows):
+            grade_count = 2 + (student_index % 5)  # 2, 3, 4, 5 или 6
+            for grade_index in range(grade_count):
+                subject = subject_rows[(student_index + grade_index) % len(subject_rows)]
+                grade_value = 3 + ((student_index * 2 + grade_index * 3) % 4)
+                grade_date = today - timedelta(days=(student_index + grade_index) % 7)
+                note = "Примерна оценка за демонстрация"
+                demo_rows.append((
+                    int(student["id"]),
+                    int(subject["id"]),
+                    float(grade_value),
+                    grade_date.isoformat(),
+                    note,
+                ))
+
+        c.executemany(
+            """INSERT INTO grades(student_id,subject_id,grade,grade_date,note)
+               VALUES(?,?,?,?,?)""",
+            demo_rows,
+        )
+
+
+seed_demo_grades()
+
+
 def read_df(query, params=()):
     with db() as c:
         return pd.read_sql_query(query, c, params=params)
