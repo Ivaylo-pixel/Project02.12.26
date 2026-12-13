@@ -83,8 +83,61 @@ h1,h2,h3 { font-family:'Manrope',sans-serif !important; letter-spacing:-.03em; }
 [data-testid="stExpander"] summary { background:#263653 !important; padding:13px !important; }
 [data-testid="stExpander"] summary * { color:white !important; font-weight:800 !important; }
 [data-testid="stDataFrame"] { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+
 hr { border-color:var(--line); }
+
+/* GITI - ТЪМЕН И ЧЕТИМ ЧАТ */
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) {
+    background: linear-gradient(135deg, #172554, #263d68) !important;
+    border: 1px solid #405b91 !important;
+    border-radius: 18px !important;
+    padding: 20px !important;
+    margin: 14px 0 !important;
+    box-shadow: 0 5px 18px #17255425 !important;
+}
+
+/* Бял текст във всички отговори на GITI */
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) * {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+}
+
+/* Златисти заглавия */
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) h1,
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) h2,
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) h3 {
+    color: #ffd166 !important;
+    -webkit-text-fill-color: #ffd166 !important;
+    font-weight: 800 !important;
+}
+
+/* По-четими таблици в отчетите */
+[data-testid="stChatMessage"] table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+}
+
+[data-testid="stChatMessage"] th,
+[data-testid="stChatMessage"] td {
+    color: #ffffff !important;
+    border: 1px solid #647da8 !important;
+    padding: 10px !important;
+}
+
+/* Зала на славата - светъл фон и тъмен текст */
+[data-testid="stAlert"] {
+    background: #e8efff !important;
+    border: 1px solid #a9c4ed !important;
+    border-radius: 12px !important;
+}
+
+[data-testid="stAlert"] p,
+[data-testid="stAlert"] span {
+    color: #263653 !important;
+    -webkit-text-fill-color: #263653 !important;
+}
 </style>
+
 """, unsafe_allow_html=True)
 
 
