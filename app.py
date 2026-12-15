@@ -317,7 +317,7 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child 
 .stButton > button:hover, .stFormSubmitButton > button:hover { background: #f5b841; color: #2b2006; }
 div[data-testid="stForm"] { background: #fff; border-radius: 18px; border: 1px solid #ece7da; padding: 1.2rem; }
 div[data-testid="stExpander"] { background: #fff; border-radius: 14px; border: 1px solid #ece7da; }
-h2, h3 { color: #12312e; font-weight: 800 !important; }
+h2, h3 { color: #000000; font-weight: 800 !important; }
 
 /* GITI чат */
 .giti-head { display: flex; align-items: center; gap: 1rem; background: #fff; border: 1px solid #ece7da;
@@ -327,6 +327,64 @@ h2, h3 { color: #12312e; font-weight: 800 !important; }
 .giti-head .name { font-weight: 800; font-size: 1.25rem; color: #0f4c45; }
 .giti-head .status { font-size: .8rem; color: #059669; font-weight: 700; }
 div[data-testid="stChatMessage"] { background: #fff; border-radius: 16px; border: 1px solid #ece7da; }
+
+/* ===== Винаги тъмен текст върху светъл фон (и при тъмна тема на браузъра) ===== */
+:root { color-scheme: light; }
+.stApp, [data-testid="stMain"], [data-testid="stHeader"], [data-testid="stBottom"],
+[data-testid="stBottom"] > div, [data-testid="stBottomBlockContainer"] { background: #f6f4ee !important; color: #000000 !important; }
+[data-testid="stMain"] [data-testid="stMarkdownContainer"],
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] :is(p, li, ol, ul, strong, b, em, td, th, h1, h2, h3, h4, h5, a),
+[data-testid="stMain"] [data-testid="stHeading"] :is(h1, h2, h3, h4),
+[data-testid="stMain"] [data-testid="stWidgetLabel"], [data-testid="stMain"] [data-testid="stWidgetLabel"] *,
+[data-testid="stMain"] [data-testid="stCaptionContainer"], [data-testid="stMain"] label,
+[data-testid="stMain"] [data-testid="stExpander"] summary, [data-testid="stMain"] [data-testid="stExpander"] summary *,
+[data-testid="stChatMessage"] *, [data-testid="stFileUploaderDropzone"] *, [data-testid="stFileUploader"] * {
+    color: #000000 !important;
+}
+[data-testid="stMain"] [data-testid="stCaptionContainer"] { color: #5f6f6b !important; }
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] :is(h1, h2, h3, h4),
+[data-testid="stMain"] [data-testid="stHeading"] :is(h1, h2, h3, h4) { color: #000000 !important; }
+
+/* Полета, падащи менюта, дати, числа, чат: бял фон и тъмен текст */
+[data-testid="stTextInputRootElement"], [data-testid="stNumberInputContainer"], [data-testid="stTextAreaRootElement"],
+[data-testid="stDateInputField"], .react-aria-ComboBox > div, [data-testid="stSelectbox"] [data-baseweb="select"] > div,
+[data-testid="stMultiSelect"] .react-aria-ComboBox > div, [data-testid="stChatInput"], [data-testid="stChatInput"] > div,
+[data-testid="stFileUploaderDropzone"], [data-baseweb="input"], [data-baseweb="textarea"] {
+    background: #ffffff !important; color: #000000 !important; border: 1px solid #d9d3c3 !important;
+}
+[data-testid="stMain"] input, [data-testid="stMain"] textarea, [data-testid="stBottom"] textarea,
+[data-testid="stMain"] .react-aria-DateField, [data-testid="stMain"] .react-aria-DateField *,
+[data-testid="stMain"] [data-baseweb="select"] * {
+    color: #000000 !important; -webkit-text-fill-color: #000000 !important; background-color: transparent !important;
+}
+[data-testid="stMain"] input::placeholder, [data-testid="stMain"] textarea::placeholder, [data-testid="stBottom"] textarea::placeholder {
+    color: #8a958f !important; -webkit-text-fill-color: #8a958f !important;
+}
+[data-testid="stMain"] .react-aria-ComboBox button, [data-testid="stDateInputCalendarButton"],
+[data-testid="stChatInputSubmitButton"] { color: #0f4c45 !important; }
+[data-testid="stNumberInput"] button { background: #e7f4f1 !important; color: #0f4c45 !important; }
+[data-testid="stFileUploaderDropzone"] button { background: #0f766e !important; }
+[data-testid="stMain"] [data-testid="stFileUploaderDropzone"] button, [data-testid="stMain"] [data-testid="stFileUploaderDropzone"] button * { color: #ffffff !important; }
+/* Списъци при отваряне и календар */
+[role="listbox"], [role="listbox"] *, [role="option"], [role="dialog"], [role="dialog"] *,
+[data-baseweb="popover"] ul, [data-baseweb="popover"] li, [data-baseweb="menu"], [data-baseweb="calendar"], [data-baseweb="calendar"] * {
+    background-color: #ffffff !important; color: #000000 !important;
+}
+[role="option"]:hover, [role="option"][data-focused="true"], [role="option"][aria-selected="true"],
+[data-baseweb="popover"] li:hover { background-color: #e7f4f1 !important; }
+[data-testid="stExpander"] details, [data-testid="stExpander"] summary { background: #ffffff !important; }
+[data-testid="stAlert"] * { color: #000000 !important; }
+
+/* Елементи, които трябва да останат със своя цвят */
+[data-testid="stMain"] .hero h1, [data-testid="stMain"] .hero h1 * { color: #ffffff !important; }
+[data-testid="stMain"] .hero p, [data-testid="stMain"] .hero [data-testid="stMarkdownContainer"] p { color: #e6f4f0 !important; }
+.chip { color: #ffffff !important; }
+.kpi .label { color: #6b7b77 !important; } .kpi .value { color: #0f4c45 !important; } .kpi .hint { color: #8a958f !important; }
+.subj-card .avg, .star .big, .giti-head .name { color: #0f4c45 !important; }
+.ok { color: #059669 !important; } .warn { color: #e11d48 !important; }
+.giti-head .status { color: #059669 !important; }
+[data-testid="stMain"] :is(.stButton, .stFormSubmitButton) button, [data-testid="stMain"] :is(.stButton, .stFormSubmitButton) button * { color: #ffffff !important; }
+[data-testid="stMain"] :is(.stButton, .stFormSubmitButton) button:hover, [data-testid="stMain"] :is(.stButton, .stFormSubmitButton) button:hover * { color: #2b2006 !important; }
 </style>
 """,
     unsafe_allow_html=True,
@@ -412,13 +470,14 @@ def student_report(name, grades, subjects):
         if len(sg) < sb.min_grades:
             missing.append(f"{sb['name']} (още {int(sb.min_grades - len(sg))})")
     lines.append("")
+    extra = []
     if strong:
-        lines.append("🌟 **Силни страни:** " + ", ".join(strong))
+        extra.append("🌟 **Силни страни:** " + ", ".join(strong))
     if weak:
-        lines.append("⚠️ **Нужда от подкрепа:** " + ", ".join(weak) + ". Предлагам допълнителна консултация.")
-    lines.append("✅ Има минимума оценки по всички предмети." if not missing
+        extra.append("⚠️ **Нужда от подкрепа:** " + ", ".join(weak) + ". Предлагам допълнителна консултация.")
+    extra.append("✅ Има минимума оценки по всички предмети." if not missing
                  else "📌 **Липсващи оценки:** " + ", ".join(missing))
-    return "\n".join(lines)
+    return "\n".join(lines) + "\n\n" + "\n\n".join(extra)
 
 
 def giti_answer(text, students, subjects, grades):
@@ -811,7 +870,7 @@ def page_ranking(students, subjects, grades):
             col.markdown(
                 f"<div class='kpi {'accent' if i == 0 else ''}' style='text-align:center'>"
                 f"<div style='font-size:2.6rem'>{medals[i]}</div><div class='label'>{i + 1}. място</div>"
-                f"<div style='font-size:1.25rem;font-weight:800;color:#12312e'>{r['Ученик']}</div>"
+                f"<div style='font-size:1.25rem;font-weight:800;color:#000000'>{r['Ученик']}</div>"
                 f"<div class='value'>{r['Среден успех']:.2f}</div><div class='hint'>{r['Оценки']} оценки</div></div>",
                 unsafe_allow_html=True,
             )
@@ -825,6 +884,16 @@ def page_ranking(students, subjects, grades):
     st.subheader("📚 Класация по предмет")
     sb = st.selectbox("Предмет", subjects["name"], key="rank_subj")
     st.dataframe(ranking(grades[grades.subject == sb]), hide_index=True, width="stretch")
+
+
+def style_fig(fig):
+    """Светла графика с тъмен текст, независимо от темата на браузъра."""
+    fig.update_layout(template="plotly_white", paper_bgcolor="#ffffff", plot_bgcolor="#ffffff",
+                      font=dict(family="Manrope", color="#000000", size=13),
+                      legend=dict(font=dict(color="#000000")))
+    fig.update_xaxes(tickfont=dict(color="#000000"), title_font=dict(color="#000000"), gridcolor="#eee9dc")
+    fig.update_yaxes(tickfont=dict(color="#000000"), title_font=dict(color="#000000"), gridcolor="#eee9dc")
+    return fig
 
 
 def page_stats(students, subjects, grades):
@@ -846,7 +915,7 @@ def page_stats(students, subjects, grades):
                       margin=dict(l=10, r=10, t=10, b=10), xaxis_range=[2, 6], font_family="Manrope")
     with l:
         st.subheader("Среден успех по предмет")
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(style_fig(fig), width="stretch", theme=None)
     dist = grades.grade.value_counts().reindex([2, 3, 4, 5, 6], fill_value=0).reset_index()
     dist.columns = ["Оценка", "Брой"]
     dist["Име"] = dist["Оценка"].map(lambda x: f"{x} · {GRADE_WORDS[x]}")
@@ -855,7 +924,7 @@ def page_stats(students, subjects, grades):
     fig2.update_layout(height=430, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#fff", font_family="Manrope")
     with r:
         st.subheader("Разпределение на оценките")
-        st.plotly_chart(fig2, width="stretch")
+        st.plotly_chart(style_fig(fig2), width="stretch", theme=None)
 
     st.subheader("🗺️ Карта на успеха (ученик × предмет)")
     pv = grades.pivot_table(index="student", columns="subject", values="grade", aggfunc="mean").round(2)
@@ -863,7 +932,7 @@ def page_stats(students, subjects, grades):
                      zmin=2, zmax=6, aspect="auto", text_auto=".1f")
     fig3.update_layout(height=820, margin=dict(l=10, r=10, t=10, b=10), font_family="Manrope",
                        xaxis_title="", yaxis_title="")
-    st.plotly_chart(fig3, width="stretch")
+    st.plotly_chart(style_fig(fig3), width="stretch", theme=None)
 
     st.subheader("📌 Кой има нужда от още оценки?")
     if m.empty:
