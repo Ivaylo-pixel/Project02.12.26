@@ -934,12 +934,13 @@ def page_stats(students, subjects, grades):
     with l:
         st.subheader("Среден успех по предмет")
         st.plotly_chart(style_fig(fig), width="stretch", theme=None)
-    dist = grades.grade.value_counts().reindex([2, 3, 4, 5, 6], fill_value=0).reset_index()
+    dist = grades.grade.value_counts().reindex([6, 5, 4, 3, 2], fill_value=0).reset_index()
     dist.columns = ["Оценка", "Брой"]
     dist["Име"] = dist["Оценка"].map(lambda x: f"{x} · {GRADE_WORDS[x]}")
     fig2 = px.pie(dist, names="Име", values="Брой", hole=.55, color="Име",
-                  color_discrete_sequence=[GRADE_COLORS[k] for k in [2, 3, 4, 5, 6]])
-    fig2.update_layout(height=430, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#fff", font_family="Manrope")
+                  color_discrete_map={f"{k} · {GRADE_WORDS[k]}": GRADE_COLORS[k] for k in GRADE_COLORS})
+    fig2.update_traces(sort=False, direction="clockwise")  # легенда отгоре надолу: 6, 5, 4, 3, 2
+    fig2.update_layout(legend=dict(traceorder="normal"), height=430, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#fff", font_family="Manrope")
     with r:
         st.subheader("Разпределение на оценките")
         st.plotly_chart(style_fig(fig2), width="stretch", theme=None)
