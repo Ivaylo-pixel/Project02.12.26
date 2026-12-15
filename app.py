@@ -1,1026 +1,975 @@
-import sqlite3
+# -*- coding: utf-8 -*-
+"""
+GITI Дневник: дигитален училищен дневник на Streamlit.
+Клас 10.А · 27 ученици · 10 предмета · минимум 2 оценки по всеки предмет.
+GITI е вграденият асистент на учителя (работи без API ключ, с правила върху базата).
+
+Стартиране:  streamlit run app.py
+"""
+
+import random
 import re
-from datetime import date, datetime, timedelta
+import sqlite3
+from datetime import date, timedelta
+from pathlib import Path
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
-from PIL import Image
 
-DB_PATH = "uchitelski_dnevnik.db"
+# ---------------------------------------------------------------------------
+# Настройки
+# ---------------------------------------------------------------------------
+DB_PATH = Path(__file__).with_name("giti_diary.db")
+CLASS_NAME = "10.А"
+TEACHER = "Класен ръководител"
 
-st.set_page_config(
-    page_title="GITI • Учителски дневник",
-    page_icon="📚",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+STUDENTS = [
+    "Александър Петров", "Мария Иванова", "Георги Димитров", "Виктория Георгиева",
+    "Николай Стоянов", "Елена Николова", "Даниел Христов", "Ивана Тодорова",
+    "Кристиан Андреев", "Габриела Ангелова", "Мартин Колев", "Йоана Маринова",
+    "Борислав Дончев", "Анна Василева", "Теодор Костов", "Михаела Павлова",
+    "Калоян Михайлов", "Надежда Христова", "Симеон Атанасов", "Рая Петрова",
+    "Самуил Василев", "Десислава Илиева", "Стефан Георгиев", "Цветелина Русева",
+    "Димитър Киров", "Преслава Йорданова", "Васил Лазаров",
+]
 
-# -------------------- Дизайн --------------------
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap');
-:root { --ink:#172033; --muted:#758097; --line:#e5eaf3; --blue:#536dfe; --bg:#f3f6fc; }
-html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
-.stApp { background:var(--bg); color:var(--ink); }
-[data-testid="stSidebar"] {
-    background:linear-gradient(180deg,#151c2d 0%,#202c48 100%);
-    min-width:300px !important; width:300px !important;
-}
-[data-testid="stSidebar"] * { color:#edf1ff !important; }
-[data-testid="stSidebar"] .stRadio label {
-    padding:10px 12px; border-radius:12px; font-size:15px !important;
-    font-weight:700; min-height:44px;
-}
-[data-testid="stSidebar"] .stRadio label:hover { background:#ffffff14; }
-.block-container { padding:2rem 2.5rem 3rem; max-width:1600px; }
-h1,h2,h3 { font-family:'Manrope',sans-serif !important; letter-spacing:-.03em; }
-.hero {
-    background:linear-gradient(120deg,#202b49,#536dfe); padding:28px 32px;
-    border-radius:22px; color:white; margin-bottom:24px;
-    box-shadow:0 14px 34px #26375a25;
-}
-.hero h1 { color:white; margin:0 0 6px; font-size:30px; }
-.hero p { color:#e0e7ff; margin:0; }
-.metric-card {
-    background:white; border:1px solid var(--line); padding:18px 20px;
-    border-radius:17px; box-shadow:0 4px 16px #18284a08; min-height:108px;
-}
-.metric-label { color:#7b8498; font-size:12px; font-weight:800; }
-.metric-value { color:#182238; font-size:28px; font-weight:800; margin-top:6px; }
-.metric-note { color:#98a1b2; font-size:12px; margin-top:2px; }
-.panel { background:white; border:1px solid var(--line); padding:20px; border-radius:18px; }
-.small-muted { color:#7d879a; font-size:13px; }
-.stApp input, .stApp textarea, [data-baseweb="select"] > div,
-[data-testid="stDateInput"] input, [data-testid="stNumberInput"] input {
-    background:#fff !important; color:#1762c4 !important;
-    -webkit-text-fill-color:#1762c4 !important;
-    border:1.5px solid #9bbce8 !important; border-radius:10px !important;
-    opacity:1 !important;
-}
-.stApp input::placeholder, .stApp textarea::placeholder {
-    color:#6f91bd !important; -webkit-text-fill-color:#6f91bd !important;
-}
-[data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p, label, legend {
-    color:#263653 !important; opacity:1 !important; font-weight:650 !important;
-}
-.stButton > button, .stFormSubmitButton > button {
-    background:#263653 !important; color:white !important; border:0 !important;
-    border-radius:11px !important; font-size:14px !important;
-    font-weight:800 !important; min-height:46px !important;
-}
-.stButton > button:hover, .stFormSubmitButton > button:hover { background:#405b91 !important; }
-[data-testid="stFileUploader"] section {
-    background:#eef3ff !important; border:2px dashed #647fbd !important;
-    border-radius:14px !important;
-}
-[data-testid="stFileUploader"] section *, [data-testid="stFileUploader"] small,
-[data-testid="stFileUploader"] span, [data-testid="stFileUploader"] p {
-    color:#263653 !important; opacity:1 !important;
-}
-[data-testid="stAlert"] { background:white !important; border:1px solid #c9dcf5 !important; }
-[data-testid="stAlert"] p, [data-testid="stAlert"] span { color:#1762c4 !important; }
-[data-testid="stExpander"] { background:white !important; border:1px solid #d8e0ef !important; border-radius:14px !important; }
-[data-testid="stExpander"] summary { background:#263653 !important; padding:13px !important; }
-[data-testid="stExpander"] summary * { color:white !important; font-weight:800 !important; }
-[data-testid="stDataFrame"] { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+SUBJECTS = [
+    ("Български език и литература", "📖"),
+    ("Математика", "➗"),
+    ("Английски език", "🇬🇧"),
+    ("История и цивилизации", "🏛️"),
+    ("География и икономика", "🌍"),
+    ("Биология", "🧬"),
+    ("Физика и астрономия", "🔭"),
+    ("Информационни технологии", "💻"),
+    ("Изобразително изкуство", "🎨"),
+    ("Физическо възпитание", "⚽"),
+]
+MIN_GRADES = 2
 
-hr { border-color:var(--line); }
+NOTES = ["Контролно", "Устно изпитване", "Тест", "Домашна работа", "Проект",
+         "Класна работа", "Активно участие", "Практическа задача"]
 
-/* GITI - ТЪМЕН И ЧЕТИМ ЧАТ */
-[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) {
-    background: linear-gradient(135deg, #172554, #263d68) !important;
-    border: 1px solid #405b91 !important;
-    border-radius: 18px !important;
-    padding: 20px !important;
-    margin: 14px 0 !important;
-    box-shadow: 0 5px 18px #17255425 !important;
-}
+GRADE_WORDS = {2: "Слаб", 3: "Среден", 4: "Добър", 5: "Много добър", 6: "Отличен"}
+GRADE_COLORS = {2: "#e11d48", 3: "#f97316", 4: "#eab308", 5: "#22c55e", 6: "#059669"}
 
-/* Бял текст във всички отговори на GITI */
-[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) * {
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-}
+# ---------------------------------------------------------------------------
+# База данни
+# ---------------------------------------------------------------------------
 
-/* Златисти заглавия */
-[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) h1,
-[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) h2,
-[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) h3 {
-    color: #ffd166 !important;
-    -webkit-text-fill-color: #ffd166 !important;
-    font-weight: 800 !important;
-}
-
-/* По-четими таблици в отчетите */
-[data-testid="stChatMessage"] table {
-    width: 100% !important;
-    border-collapse: collapse !important;
-}
-
-[data-testid="stChatMessage"] th,
-[data-testid="stChatMessage"] td {
-    color: #ffffff !important;
-    border: 1px solid #647da8 !important;
-    padding: 10px !important;
-}
-
-/* Зала на славата - светъл фон и тъмен текст */
-[data-testid="stAlert"] {
-    background: #e8efff !important;
-    border: 1px solid #a9c4ed !important;
-    border-radius: 12px !important;
-}
-
-[data-testid="stAlert"] p,
-[data-testid="stAlert"] span {
-    color: #263653 !important;
-    -webkit-text-fill-color: #263653 !important;
-}
-</style>
-
-""", unsafe_allow_html=True)
-
-
-# -------------------- База данни --------------------
-def db():
+def get_conn():
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
 def init_db():
-    with db() as c:
-        c.execute("""CREATE TABLE IF NOT EXISTS students(
+    conn = get_conn()
+    c = conn.cursor()
+    c.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS students (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
-            class_name TEXT DEFAULT '9.Б',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )""")
-        c.execute("""CREATE TABLE IF NOT EXISTS subjects(
+            class_name TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS subjects (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL UNIQUE,
+            icon TEXT DEFAULT '📘',
             min_grades INTEGER NOT NULL DEFAULT 2
-        )""")
-        c.execute("""CREATE TABLE IF NOT EXISTS grades(
+        );
+        CREATE TABLE IF NOT EXISTS grades (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            student_id INTEGER NOT NULL,
-            subject_id INTEGER NOT NULL,
-            grade REAL NOT NULL,
+            student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+            subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+            grade INTEGER NOT NULL CHECK (grade BETWEEN 2 AND 6),
             grade_date TEXT NOT NULL,
-            note TEXT DEFAULT '',
-            FOREIGN KEY(student_id) REFERENCES students(id),
-            FOREIGN KEY(subject_id) REFERENCES subjects(id)
-        )""")
-        c.execute("""CREATE TABLE IF NOT EXISTS lessons(
+            note TEXT
+        );
+        CREATE TABLE IF NOT EXISTS lessons (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            subject_id INTEGER NOT NULL,
+            subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
             lesson_date TEXT NOT NULL,
             topic TEXT NOT NULL,
-            homework TEXT DEFAULT '',
-            FOREIGN KEY(subject_id) REFERENCES subjects(id)
-        )""")
-        c.execute("""CREATE TABLE IF NOT EXISTS weekly_awards(
+            homework TEXT
+        );
+        CREATE TABLE IF NOT EXISTS hall_of_fame (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             week_start TEXT NOT NULL UNIQUE,
-            week_end TEXT NOT NULL,
-            student_id INTEGER,
             student_name TEXT NOT NULL,
-            average REAL NOT NULL,
-            grade_count INTEGER NOT NULL,
-            award TEXT NOT NULL DEFAULT 'Златна звезда на GITI ⭐',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )""")
-
-        # Прехвърля старите предварително създадени класове към 9.Б.
-        c.execute("UPDATE students SET class_name='9.Б' WHERE class_name IN ('5.А','9.А')")
-
-        if c.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 0:
-            names = [
-                "Александър Петров", "Мария Иванова", "Георги Димитров",
-                "Виктория Георгиева", "Никола Стоянов", "Елена Николова",
-                "Даниел Христов", "София Тодорова", "Мартин Колев",
-                "Анна Василева", "Иван Илиев", "Габриела Ангелова",
-                "Борислав Дончев", "Рая Петрова", "Калоян Маринов",
-                "Михаела Павлова", "Теодор Костов", "Ива Димова",
-                "Кристиан Андреев", "Надежда Христова", "Самуил Василев",
-                "Йоана Николова", "Петър Тодоров", "Александра Стоянова",
-                "Димитър Киров", "Николета Иванова", "Стефан Георгиев"
-            ]
-            c.executemany(
-                "INSERT INTO students(name,class_name) VALUES(?, '9.Б')",
-                [(n,) for n in names]
-            )
-
-        if c.execute("SELECT COUNT(*) FROM subjects").fetchone()[0] == 0:
-            c.executemany(
-                "INSERT INTO subjects(name,min_grades) VALUES(?,?)",
-                [
-                    ("Български език и литература", 2),
-                    ("Математика", 2), ("Английски език", 2),
-                    ("История и цивилизации", 2),
-                    ("География и икономика", 2),
-                    ("Човекът и природата", 2),
-                    ("Информационни технологии", 2),
-                    ("Изобразително изкуство", 1),
-                    ("Музика", 1), ("Физическо възпитание", 1)
-                ]
-            )
-
-
-init_db()
-
-
-def seed_demo_grades():
-    """Добавя примерни оценки само ако дневникът все още няма нито една оценка."""
-    with db() as c:
-        if c.execute("SELECT COUNT(*) FROM grades").fetchone()[0] > 0:
-            return
-
-        student_rows = c.execute(
-            "SELECT id, name FROM students WHERE class_name='9.Б' ORDER BY id"
-        ).fetchall()
-        subject_rows = c.execute(
-            "SELECT id, name FROM subjects ORDER BY id"
-        ).fetchall()
-
-        if not student_rows or not subject_rows:
-            return
-
-        today = date.today()
-        demo_rows = []
-
-        # За всеки ученик се добавят между 2 и 6 примерни оценки.
-        # Стойностите и датите са демонстрационни, не са реални оценки.
-        for student_index, student in enumerate(student_rows):
-            grade_count = 2 + (student_index % 5)  # 2, 3, 4, 5 или 6
-            for grade_index in range(grade_count):
-                subject = subject_rows[(student_index + grade_index) % len(subject_rows)]
-                grade_value = 3 + ((student_index * 2 + grade_index * 3) % 4)
-                grade_date = today - timedelta(days=(student_index + grade_index) % 7)
-                note = "Примерна оценка за демонстрация"
-                demo_rows.append((
-                    int(student["id"]),
-                    int(subject["id"]),
-                    float(grade_value),
-                    grade_date.isoformat(),
-                    note,
-                ))
-
-        c.executemany(
-            """INSERT INTO grades(student_id,subject_id,grade,grade_date,note)
-               VALUES(?,?,?,?,?)""",
-            demo_rows,
-        )
-
-
-seed_demo_grades()
-
-
-def read_df(query, params=()):
-    with db() as c:
-        return pd.read_sql_query(query, c, params=params)
-
-
-def students():
-    return read_df("SELECT * FROM students ORDER BY name")
-
-
-def subjects():
-    return read_df("SELECT * FROM subjects ORDER BY name")
-
-
-def grade_data():
-    return read_df("""
-        SELECT g.id, s.id student_id, s.name student, s.class_name,
-               sub.id subject_id, sub.name subject, g.grade, g.grade_date, g.note
-        FROM grades g
-        JOIN students s ON s.id=g.student_id
-        JOIN subjects sub ON sub.id=g.subject_id
-        ORDER BY g.grade_date DESC, g.id DESC
-    """)
-
-
-def averages_by_student_subject():
-    return read_df("""
-        SELECT s.id student_id, s.name student, sub.id subject_id,
-               sub.name subject, ROUND(AVG(g.grade),2) average,
-               COUNT(g.id) grade_count
-        FROM students s CROSS JOIN subjects sub
-        LEFT JOIN grades g ON g.student_id=s.id AND g.subject_id=sub.id
-        GROUP BY s.id, sub.id
-    """)
-
-
-def student_summary():
-    st_df = students()
-    d = grade_data()
-    if d.empty:
-        st_df["average"] = None
-        st_df["grade_count"] = 0
-        return st_df
-    agg = d.groupby("student_id", as_index=False).agg(
-        average=("grade", "mean"), grade_count=("grade", "count")
+            average REAL NOT NULL
+        );
+        """
     )
-    out = st_df.merge(agg, left_on="id", right_on="student_id", how="left")
-    out["average"] = out["average"].round(2)
-    out["grade_count"] = out["grade_count"].fillna(0).astype(int)
-    return out
+    if c.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 0:
+        seed(conn)
+    conn.commit()
+    conn.close()
 
 
-def add_grade(student_id, subject_id, grade, grade_date, note=""):
-    with db() as c:
-        c.execute(
-            "INSERT INTO grades(student_id,subject_id,grade,grade_date,note) VALUES(?,?,?,?,?)",
-            (int(student_id), int(subject_id), float(grade), str(grade_date), note)
-        )
+def seed(conn):
+    """Попълва примерен клас: 27 ученици, 10 предмета, 2 до 4 оценки на предмет."""
+    rnd = random.Random(2026)
+    c = conn.cursor()
+    c.executemany("INSERT INTO students(name, class_name) VALUES (?, ?)",
+                  [(n, CLASS_NAME) for n in STUDENTS])
+    c.executemany("INSERT INTO subjects(name, icon, min_grades) VALUES (?, ?, ?)",
+                  [(n, i, MIN_GRADES) for n, i in SUBJECTS])
+    student_ids = [r[0] for r in c.execute("SELECT id FROM students")]
+    subject_ids = [r[0] for r in c.execute("SELECT id FROM subjects")]
+    today = date.today()
+    rows = []
+    for sid in student_ids:
+        level = rnd.choice([3.4, 4.0, 4.5, 5.0, 5.4, 5.7])  # „профил“ на ученика
+        for subj in subject_ids:
+            for _ in range(rnd.randint(MIN_GRADES, 4)):
+                g = round(rnd.gauss(level, 0.8))
+                g = max(2, min(6, g))
+                d = today - timedelta(days=rnd.randint(0, 60))
+                rows.append((sid, subj, g, d.isoformat(), rnd.choice(NOTES)))
+    c.executemany(
+        "INSERT INTO grades(student_id, subject_id, grade, grade_date, note) VALUES (?,?,?,?,?)",
+        rows,
+    )
+    topics = {
+        "Математика": ("Квадратни уравнения", "Задачи 1–6 от стр. 42"),
+        "Български език и литература": ("„Под игото“: образът на Бойчо Огнянов", "Есе до 1 страница"),
+        "Английски език": ("Present Perfect vs Past Simple", "Workbook p. 18"),
+        "Биология": ("Клетъчно делене", "Таблица митоза/мейоза"),
+        "Физика и астрономия": ("Закони на Нютон", "Упр. 3 и 4"),
+    }
+    names = dict(c.execute("SELECT name, id FROM subjects").fetchall())
+    for i, (subj, (topic, hw)) in enumerate(topics.items()):
+        c.execute("INSERT INTO lessons(subject_id, lesson_date, topic, homework) VALUES (?,?,?,?)",
+                  (names[subj], (today - timedelta(days=i)).isoformat(), topic, hw))
 
 
-def metric(label, value, note=""):
+def q(sql, params=()):
+    conn = get_conn()
+    df = pd.read_sql_query(sql, conn, params=params)
+    conn.close()
+    return df
+
+
+def run(sql, params=()):
+    conn = get_conn()
+    conn.execute(sql, params)
+    conn.commit()
+    conn.close()
+    st.cache_data.clear()
+
+
+@st.cache_data
+def load_all():
+    students = q("SELECT id, name, class_name FROM students ORDER BY name")
+    subjects = q("SELECT id, name, icon, min_grades FROM subjects ORDER BY id")
+    grades = q(
+        """SELECT g.id, g.student_id, s.name AS student, g.subject_id, sb.name AS subject,
+                  g.grade, g.grade_date, g.note
+           FROM grades g JOIN students s ON s.id = g.student_id
+                         JOIN subjects sb ON sb.id = g.subject_id
+           ORDER BY g.grade_date DESC, g.id DESC"""
+    )
+    return students, subjects, grades
+
+
+# ---------------------------------------------------------------------------
+# Изчисления
+# ---------------------------------------------------------------------------
+
+def ranking(grades):
+    if grades.empty:
+        return pd.DataFrame(columns=["Място", "Ученик", "Среден успех", "Оценки"])
+    r = (grades.groupby("student")["grade"].agg(["mean", "count"]).reset_index()
+         .sort_values(["mean", "count"], ascending=[False, False]))
+    r["Място"] = range(1, len(r) + 1)
+    r = r.rename(columns={"student": "Ученик", "mean": "Среден успех", "count": "Оценки"})
+    r["Среден успех"] = r["Среден успех"].round(2)
+    return r[["Място", "Ученик", "Среден успех", "Оценки"]]
+
+
+def missing_grades(students, subjects, grades):
+    counts = grades.groupby(["student_id", "subject_id"]).size()
+    rows = []
+    for _, s in students.iterrows():
+        for _, sb in subjects.iterrows():
+            have = int(counts.get((s.id, sb.id), 0))
+            if have < sb.min_grades:
+                rows.append({"Ученик": s["name"], "Предмет": sb["name"], "Има": have,
+                             "Минимум": int(sb.min_grades), "Още нужни": int(sb.min_grades - have)})
+    return pd.DataFrame(rows, columns=["Ученик", "Предмет", "Има", "Минимум", "Още нужни"])
+
+
+def week_bounds(d=None):
+    d = d or date.today()
+    start = d - timedelta(days=d.weekday())
+    return start, start + timedelta(days=6)
+
+
+def weekly(grades):
+    start, end = week_bounds()
+    w = grades[(grades.grade_date >= start.isoformat()) & (grades.grade_date <= end.isoformat())]
+    return ranking(w), w, start, end
+
+
+def grade_word(avg):
+    if avg is None or pd.isna(avg):
+        return "-"
+    if avg < 3:
+        return "Слаб"
+    if avg < 3.5:
+        return "Среден"
+    if avg < 4.5:
+        return "Добър"
+    if avg < 5.5:
+        return "Много добър"
+    return "Отличен"
+
+
+def chip(g):
+    return f"<span class='chip' style='background:{GRADE_COLORS[int(g)]}'>{int(g)}</span>"
+
+
+# ---------------------------------------------------------------------------
+# Дизайн
+# ---------------------------------------------------------------------------
+st.set_page_config(page_title="GITI Дневник", page_icon="🦉", layout="wide")
+
+st.markdown(
+    """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap');
+html, body, [class*="css"], .stMarkdown, .stText, button, input, textarea, select {
+    font-family: 'Manrope', sans-serif !important;
+}
+.stApp { background: #f6f4ee; }
+.block-container { padding-top: 2rem; max-width: 1250px; }
+
+/* Странична лента */
+section[data-testid="stSidebar"] {
+    background: linear-gradient(185deg, #0b3b36 0%, #0f4c45 55%, #12312e 100%);
+}
+section[data-testid="stSidebar"] * { color: #e8f3ef !important; }
+section[data-testid="stSidebar"] div[role="radiogroup"] label {
+    padding: .55rem .8rem; border-radius: 12px; margin-bottom: .2rem; width: 100%;
+    transition: background .15s ease;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] label:hover { background: rgba(255,255,255,.08); }
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
+    background: #f5b841; box-shadow: 0 6px 16px rgba(245,184,65,.25);
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) * { color: #2b2006 !important; font-weight: 700; }
+section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child { display: none; }
+.brand { font-size: 1.55rem; font-weight: 800; letter-spacing: -.5px; }
+.brand span { color: #f5b841 !important; }
+.brand-sub { font-size: .75rem; opacity: .7; letter-spacing: 2px; text-transform: uppercase; }
+.side-card { background: rgba(255,255,255,.07); border-radius: 14px; padding: .8rem 1rem; font-size: .85rem; margin-top: 1rem; }
+
+/* Заглавен банер */
+.hero {
+    background: radial-gradient(circle at 85% 20%, rgba(245,184,65,.45), transparent 40%),
+                linear-gradient(120deg, #0f766e 0%, #115e59 55%, #134e4a 100%);
+    color: #fff; border-radius: 22px; padding: 1.8rem 2rem; margin-bottom: 1.4rem;
+    position: relative; overflow: hidden;
+}
+.hero h1 { color: #fff; margin: 0; font-size: 2rem; font-weight: 800; }
+.hero p { color: #d7efe9; margin: .35rem 0 0 0; }
+.hero .emoji { position: absolute; right: 2rem; top: 50%; transform: translateY(-50%); font-size: 4.2rem; opacity: .9; }
+
+/* Карти */
+.kpi { background: #fff; border-radius: 18px; padding: 1.1rem 1.2rem; border: 1px solid #ece7da;
+       box-shadow: 0 4px 14px rgba(15,76,69,.06); height: 100%; }
+.kpi .label { font-size: .72rem; text-transform: uppercase; letter-spacing: 1.5px; color: #6b7b77; font-weight: 700; }
+.kpi .value { font-size: 2rem; font-weight: 800; color: #0f4c45; line-height: 1.2; }
+.kpi .hint { font-size: .78rem; color: #8a958f; }
+.kpi.accent { border-left: 6px solid #f5b841; }
+
+.card { background: #fff; border-radius: 18px; padding: 1.1rem 1.3rem; border: 1px solid #ece7da; margin-bottom: .8rem; }
+.leader { display: flex; align-items: center; gap: .8rem; padding: .55rem 0; border-bottom: 1px dashed #e6e0d1; }
+.leader:last-child { border-bottom: none; }
+.leader .pos { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+               font-weight: 800; background: #e7f4f1; color: #0f766e; }
+.leader .pos.p1 { background: #f5b841; color: #2b2006; }
+.leader .pos.p2 { background: #d9dee3; color: #333; }
+.leader .pos.p3 { background: #e7b58a; color: #3d230c; }
+.leader .nm { font-weight: 700; flex: 1; }
+.bar { height: 7px; background: #eee9dc; border-radius: 6px; overflow: hidden; margin-top: 4px; }
+.bar > div { height: 100%; background: linear-gradient(90deg, #14b8a6, #0f766e); }
+
+.chip { display: inline-block; min-width: 26px; text-align: center; color: #fff; font-weight: 800;
+        border-radius: 8px; padding: 1px 7px; margin: 1px 2px; font-size: .85rem; }
+.subj-card { background: #fff; border-radius: 16px; padding: .9rem 1rem; border: 1px solid #ece7da; margin-bottom: .8rem; min-height: 128px; }
+.subj-card .t { font-weight: 700; color: #2d3b38; font-size: .9rem; }
+.subj-card .avg { font-size: 1.7rem; font-weight: 800; color: #0f4c45; }
+.ok { color: #059669; font-size: .75rem; font-weight: 700; }
+.warn { color: #e11d48; font-size: .75rem; font-weight: 700; }
+
+.star { background: linear-gradient(120deg, #fff7e3, #fff); border: 1px solid #f5d891; border-radius: 18px; padding: 1.2rem 1.4rem; }
+.star .big { font-size: 1.6rem; font-weight: 800; color: #0f4c45; }
+
+/* Бутони и полета */
+.stButton > button, .stFormSubmitButton > button {
+    background: #0f766e; color: #fff; border: none; border-radius: 12px; font-weight: 700;
+    padding: .5rem 1.1rem;
+}
+.stButton > button:hover, .stFormSubmitButton > button:hover { background: #f5b841; color: #2b2006; }
+div[data-testid="stForm"] { background: #fff; border-radius: 18px; border: 1px solid #ece7da; padding: 1.2rem; }
+div[data-testid="stExpander"] { background: #fff; border-radius: 14px; border: 1px solid #ece7da; }
+h2, h3 { color: #12312e; font-weight: 800 !important; }
+
+/* GITI чат */
+.giti-head { display: flex; align-items: center; gap: 1rem; background: #fff; border: 1px solid #ece7da;
+             border-radius: 18px; padding: 1rem 1.3rem; margin-bottom: .8rem; }
+.giti-ava { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; font-size: 2rem;
+            background: radial-gradient(circle at 30% 30%, #fde7b0, #f5b841); box-shadow: 0 0 0 4px #e7f4f1; }
+.giti-head .name { font-weight: 800; font-size: 1.25rem; color: #0f4c45; }
+.giti-head .status { font-size: .8rem; color: #059669; font-weight: 700; }
+div[data-testid="stChatMessage"] { background: #fff; border-radius: 16px; border: 1px solid #ece7da; }
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+def hero(title, subtitle, emoji="🦉"):
     st.markdown(
-        f'<div class="metric-card"><div class="metric-label">{label}</div>'
-        f'<div class="metric-value">{value}</div><div class="metric-note">{note}</div></div>',
-        unsafe_allow_html=True
+        f"<div class='hero'><h1>{title}</h1><p>{subtitle}</p><div class='emoji'>{emoji}</div></div>",
+        unsafe_allow_html=True,
     )
 
 
-def header(title, subtitle):
-    st.markdown(
-        f'<div class="hero"><h1>{title}</h1><p>{subtitle}</p></div>',
-        unsafe_allow_html=True
+def kpi(col, label, value, hint, accent=False):
+    col.markdown(
+        f"<div class='kpi {'accent' if accent else ''}'><div class='label'>{label}</div>"
+        f"<div class='value'>{value}</div><div class='hint'>{hint}</div></div>",
+        unsafe_allow_html=True,
     )
 
 
-def avg_text(value):
-    return "—" if pd.isna(value) else f"{float(value):.2f}"
+# ---------------------------------------------------------------------------
+# GITI: асистентът на учителя
+# ---------------------------------------------------------------------------
+SUBJECT_KEYS = {
+    "Български език и литература": ["българск", "литератур", "бел"],
+    "Математика": ["математ", "мат"],
+    "Английски език": ["английск", "англ"],
+    "История и цивилизации": ["истори"],
+    "География и икономика": ["географ"],
+    "Биология": ["биолог"],
+    "Физика и астрономия": ["физика", "физиката", "астроном"],
+    "Информационни технологии": ["информац", "ит", "компют"],
+    "Изобразително изкуство": ["изобразит", "рисуван", "изкуств"],
+    "Физическо възпитание": ["физическо", "физкултур", "спорт"],
+}
 
 
-def week_range(reference=None):
-    """Връща понеделник и неделя за седмицата на избраната дата."""
-    reference = reference or date.today()
-    monday = reference - timedelta(days=reference.weekday())
-    sunday = monday + timedelta(days=6)
-    return monday, sunday
+def find_subject(text):
+    words = re.findall(r"[\wа-я-]+", text.lower())
+    for subj, keys in SUBJECT_KEYS.items():
+        for k in keys:
+            # кратките съкращения (мат, ит, бел, англ) трябва да са цяла дума
+            if len(k) <= 4 and k in words:
+                return subj
+            if len(k) > 4 and any(w.startswith(k) for w in words):
+                return subj
+    return None
 
 
-def weekly_ranking(reference=None):
-    """Класира учениците според оценките, поставени през текущата седмица."""
-    start, end = week_range(reference)
-    d = grade_data()
-    if d.empty:
-        return pd.DataFrame(), start, end
-    d["grade_date"] = pd.to_datetime(d["grade_date"], errors="coerce").dt.date
-    current = d[(d["grade_date"] >= start) & (d["grade_date"] <= end)]
-    if current.empty:
-        return pd.DataFrame(), start, end
-    ranked = current.groupby(["student_id", "student"], as_index=False).agg(
-        average=("grade", "mean"), grade_count=("grade", "count")
-    )
-    ranked["average"] = ranked["average"].round(2)
-    ranked = ranked.sort_values(
-        ["average", "grade_count", "student"], ascending=[False, False, True]
-    ).reset_index(drop=True)
-    return ranked, start, end
+def find_student(text, students):
+    t = text.lower()
+    best = None
+    for name in students["name"]:
+        first, last = name.lower().split()
+        if first in t and last[:-1] in t:
+            return name
+        if best is None and (re.search(rf"\b{first[:-1]}", t) or last[:-1] in t):
+            best = name
+    return best
 
 
-def save_weekly_award(reference=None):
-    ranked, start, end = weekly_ranking(reference)
-    if ranked.empty:
-        return False, "Няма оценки за тази седмица, затова все още няма победител."
-    winner = ranked.iloc[0]
-    with db() as c:
-        c.execute("""
-            INSERT INTO weekly_awards
-                (week_start,week_end,student_id,student_name,average,grade_count,award)
-            VALUES(?,?,?,?,?,?,?)
-            ON CONFLICT(week_start) DO UPDATE SET
-                week_end=excluded.week_end,
-                student_id=excluded.student_id,
-                student_name=excluded.student_name,
-                average=excluded.average,
-                grade_count=excluded.grade_count,
-                award=excluded.award
-        """, (
-            start.isoformat(), end.isoformat(), int(winner["student_id"]),
-            winner["student"], float(winner["average"]),
-            int(winner["grade_count"]), "Златна звезда на GITI ⭐"
-        ))
-    return True, f"Победителят за седмицата е {winner['student']} със среден успех {winner['average']:.2f}."
+def student_report(name, grades, subjects):
+    g = grades[grades.student == name]
+    if g.empty:
+        return f"**{name}** все още няма оценки."
+    avg = g.grade.mean()
+    rk = ranking(grades)
+    place = int(rk[rk["Ученик"] == name]["Място"].iloc[0])
+    lines = [f"### 📋 Отчет за {name}",
+             f"Общ среден успех: **{avg:.2f}** ({grade_word(avg)}), **{place}. място** от {len(rk)} в класа.",
+             "", "| Предмет | Оценки | Среден |", "|---|---|---|"]
+    weak, strong, missing = [], [], []
+    for _, sb in subjects.iterrows():
+        sg = g[g.subject == sb["name"]]
+        vals = " ".join(str(v) for v in sg.grade.tolist()) or "-"
+        a = sg.grade.mean() if not sg.empty else None
+        lines.append(f"| {sb['icon']} {sb['name']} | {vals} | {a:.2f} |" if a else f"| {sb['icon']} {sb['name']} | - | - |")
+        if a is not None and a < 3.5:
+            weak.append(sb["name"])
+        if a is not None and a >= 5.5:
+            strong.append(sb["name"])
+        if len(sg) < sb.min_grades:
+            missing.append(f"{sb['name']} (още {int(sb.min_grades - len(sg))})")
+    lines.append("")
+    if strong:
+        lines.append("🌟 **Силни страни:** " + ", ".join(strong))
+    if weak:
+        lines.append("⚠️ **Нужда от подкрепа:** " + ", ".join(weak) + ". Предлагам допълнителна консултация.")
+    lines.append("✅ Има минимума оценки по всички предмети." if not missing
+                 else "📌 **Липсващи оценки:** " + ", ".join(missing))
+    return "\n".join(lines)
 
 
-def weekly_awards():
-    return read_df("SELECT * FROM weekly_awards ORDER BY week_start DESC")
+def giti_answer(text, students, subjects, grades):
+    t = text.lower().strip()
+    rk = ranking(grades)
+
+    if not t:
+        return "Напиши ми въпрос и ще погледна в дневника. 🙂"
+
+    if re.search(r"\b(здравей|здрасти|хей|добър ден|добро утро|добър вечер|привет|hi|hello)\b", t):
+        return (f"Здравейте! Аз съм **GITI**, вашият асистент за {CLASS_NAME}. 🦉\n\n"
+                "Мога да ви кажа кой е първи в класа, кой има нужда от още оценки, да направя отчет "
+                "за ученик или седмичен отчет. Просто питайте.")
+
+    if any(w in t for w in ["помощ", "какво можеш", "какво умееш", "help"]):
+        return ("Ето какво мога:\n"
+                "- 🏆 **Класация**: *Кой е на първо място?*, *Топ 5*\n"
+                "- 📚 **Предмети**: *Кой има най-висок успех по математика?*, *Среден успех по история*\n"
+                "- 📋 **Отчет за ученик**: *Направи отчет за Мария Иванова*\n"
+                "- 📌 **Липсващи оценки**: *Кой има нужда от още оценки?*\n"
+                "- ⚠️ **Риск**: *Кои ученици имат слаби оценки?*\n"
+                "- 📅 **Седмица**: *Кой е ученик на седмицата?*, *Направи седмичен отчет*\n"
+                "- 📊 **Общо**: *Какъв е средният успех на класа?*")
+
+    # Седмични въпроси
+    if "седмиц" in t or "седмич" in t:
+        wr, w, start, end = weekly(grades)
+        period = f"{start:%d.%m} – {end:%d.%m.%Y}"
+        if "отчет" in t or "доклад" in t:
+            if w.empty:
+                return f"За седмицата {period} още няма въведени оценки."
+            top3 = "\n".join(f"{i}. **{r['Ученик']}** · {r['Среден успех']:.2f} ({r['Оценки']} оц.)"
+                             for i, (_, r) in enumerate(wr.head(3).iterrows(), 1))
+            by_subj = w.groupby("subject").grade.agg(["mean", "count"]).sort_values("mean", ascending=False)
+            low = w[w.grade == 2]
+            return (f"### 📅 Седмичен отчет · {period}\n"
+                    f"- Въведени оценки: **{len(w)}**\n- Среден успех за седмицата: **{w.grade.mean():.2f}**\n"
+                    f"- Най-силен предмет: **{by_subj.index[0]}** ({by_subj['mean'].iloc[0]:.2f})\n"
+                    f"- Най-слаб предмет: **{by_subj.index[-1]}** ({by_subj['mean'].iloc[-1]:.2f})\n"
+                    f"- Слаби оценки (2): **{len(low)}**\n\n**Топ 3 на седмицата:**\n{top3}")
+        if wr.empty:
+            return f"За седмицата {period} още няма оценки, затова няма ученик на седмицата."
+        r = wr.iloc[0]
+        return (f"🏅 Ученик на седмицата ({period}) е **{r['Ученик']}** със среден успех "
+                f"**{r['Среден успех']:.2f}** от {r['Оценки']} оценки. Браво!")
+
+    # Липсващи оценки
+    if any(w in t for w in ["нужда", "липсва", "още оценки", "минимум", "недостиг"]):
+        m = missing_grades(students, subjects, grades)
+        if m.empty:
+            return "✅ Всички 27 ученици имат минимума от оценки по всеки предмет. Няма нужда от допълнително изпитване."
+        lines = "\n".join(f"- **{r['Ученик']}**: {r['Предмет']} (още {r['Още нужни']})" for _, r in m.iterrows())
+        return f"📌 Тези ученици имат нужда от още оценки:\n{lines}"
+
+    # Отчет за конкретен ученик
+    name = find_student(t, students)
+    if name and ("отчет" in t or "как е" in t or "как се справя" in t or "оценки" in t or "успех" in t or len(t.split()) <= 3):
+        return student_report(name, grades, subjects)
+
+    subj = find_subject(t)
+
+    # Слаби оценки / риск
+    if any(w in t for w in ["слаб", "двойк", "риск", "проблем", "изостава"]):
+        if subj:
+            g = grades[(grades.subject == subj) & (grades.grade == 2)]
+            if g.empty:
+                return f"По **{subj}** няма слаби оценки. 👍"
+            return f"Слаби оценки по **{subj}**: " + ", ".join(sorted(set(g.student)))
+        avg = grades.groupby("student").grade.mean()
+        risky = avg[avg < 3.5].sort_values()
+        twos = grades[grades.grade == 2].groupby("student").size().sort_values(ascending=False)
+        out = []
+        if not risky.empty:
+            out.append("⚠️ **Общ успех под 3.50:**\n" + "\n".join(f"- {n}: {v:.2f}" for n, v in risky.items()))
+        if not twos.empty:
+            out.append("🔴 **Ученици с двойки:**\n" + "\n".join(f"- {n}: {c} бр." for n, c in twos.head(10).items()))
+        return "\n\n".join(out) or "Няма ученици в риск. Класът се справя добре! 🎉"
+
+    # Най-висок успех по предмет
+    if subj and any(w in t for w in ["най-висок", "най висок", "най-добър", "най добър", "първ", "отличн", "кой е най"]):
+        s = (grades[grades.subject == subj].groupby("student").grade.agg(["mean", "count"])
+             .sort_values(["mean", "count"], ascending=False).head(5))
+        lines = "\n".join(f"{i}. **{n}** · {r['mean']:.2f} ({int(r['count'])} оц.)"
+                          for i, (n, r) in enumerate(s.iterrows(), 1))
+        return f"🏆 Най-висок успех по **{subj}**:\n{lines}"
+
+    # Среден успех по предмет
+    if subj:
+        g = grades[grades.subject == subj]
+        dist = g.grade.value_counts().sort_index()
+        d = ", ".join(f"{GRADE_WORDS[k]} {k}: {v}" for k, v in dist.items())
+        return (f"📚 **{subj}**: среден успех **{g.grade.mean():.2f}** ({grade_word(g.grade.mean())}) "
+                f"от {len(g)} оценки.\n\nРазпределение: {d}.")
+
+    # Класация
+    if any(w in t for w in ["първо място", "първи", "първа", "лидер", "най-добър", "най добър", "отличник", "най-висок", "класац", "топ"]):
+        n = 5
+        mnum = re.search(r"топ\s*(\d+)", t)
+        if mnum:
+            n = min(27, int(mnum.group(1)))
+        r = rk.iloc[0]
+        lines = "\n".join(f"{x['Място']}. **{x['Ученик']}** · {x['Среден успех']:.2f}"
+                          for _, x in rk.head(n).iterrows())
+        return (f"🥇 На първо място е **{r['Ученик']}** със среден успех **{r['Среден успех']:.2f}**.\n\n"
+                f"**Топ {n}:**\n{lines}")
+
+    if any(w in t for w in ["последн", "най-нис", "най нис"]):
+        r = rk.iloc[-1]
+        return f"Най-нисък общ успех в момента има **{r['Ученик']}** ({r['Среден успех']:.2f}). Може да помислим за консултации."
+
+    if "среден успех" in t or "успех на класа" in t or "средн" in t:
+        return (f"📊 Средният успех на {CLASS_NAME} е **{grades.grade.mean():.2f}** "
+                f"({grade_word(grades.grade.mean())}) от общо {len(grades)} оценки.")
+
+    if "колко" in t and ("учени" in t or "деца" in t):
+        return f"В {CLASS_NAME} има **{len(students)} ученици**."
+    if "колко" in t and "предмет" in t:
+        return f"В програмата има **{len(subjects)} предмета**: " + ", ".join(subjects["name"]) + "."
+    if "колко" in t and "оценк" in t:
+        return f"В дневника има **{len(grades)} въведени оценки**."
+
+    if name:
+        return student_report(name, grades, subjects)
+
+    if any(w in t for w in ["благодар", "мерси", "thanks"]):
+        return "Винаги за вас! 🦉"
+
+    return ("Хм, не съм сигурен, че разбрах. 🤔 Опитайте например:\n"
+            "- *Кой е на първо място?*\n- *Направи отчет за Мария Иванова*\n"
+            "- *Кой има нужда от още оценки?*\n- *Среден успех по математика*\n\n"
+            "Напишете **помощ**, за да видите всичко, което мога.")
 
 
-def student_report(student_name):
-    summary = student_summary()
-    match = summary[summary["name"] == student_name]
-    if match.empty:
-        return None
-    sr = match.iloc[0]
-    per = averages_by_student_subject()
-    per = per[per["student"] == student_name]
-    sub_df = subjects()
-    lines = []
-    for row in per.itertuples():
-        minimum_row = sub_df[sub_df["id"] == row.subject_id]
-        minimum = int(minimum_row.iloc[0]["min_grades"]) if not minimum_row.empty else 0
-        extra = max(0, minimum - int(row.grade_count))
-        line = f"- **{row.subject}:** среден успех {avg_text(row.average)}, оценки {row.grade_count}/{minimum}"
-        if extra:
-            line += f" — нужни са още {extra}"
-        lines.append(line)
-    return (
-        f"### Отчет за {student_name}\n\n"
-        f"**Общ среден успех:** {avg_text(sr.average)}  \n"
-        f"**Брой оценки:** {int(sr.grade_count)}\n\n"
-        f"**Резултати по предмети:**\n\n" + "\n".join(lines)
-    )
+# ---------------------------------------------------------------------------
+# Страници
+# ---------------------------------------------------------------------------
 
+def page_home(students, subjects, grades):
+    hero("Добре дошли! 👋", f"Дигиталният дневник на {CLASS_NAME}: оценки, класации и GITI на едно място.", "🏫")
+    c = st.columns(4)
+    kpi(c[0], "Ученици", len(students), "в класа")
+    kpi(c[1], "Предмети", len(subjects), "в учебната програма")
+    kpi(c[2], "Оценки", len(grades), "общо въведени")
+    kpi(c[3], "Среден успех", f"{grades.grade.mean():.2f}" if len(grades) else "-",
+        grade_word(grades.grade.mean()) if len(grades) else "", accent=True)
+    st.write("")
 
-# -------------------- GITI без API ключ --------------------
-def giti_answer(prompt, students_df, subjects_df, grades_df, summary_df, subject_avgs):
-    q = prompt.lower().strip()
-    if not q:
-        return "Напиши въпрос, за да ти помогна."
-
-    # Седмична класация / награда
-    if any(k in q for k in ["ученик на седмицата", "седмичен отчет", "отчет за седмицата", "кой се е справил най-добре тази седмица"]):
-        ranked, start, end = weekly_ranking()
-        if ranked.empty:
-            return f"За периода {start:%d.%m.%Y} – {end:%d.%m.%Y} няма въведени оценки. Добави оценки с дати от тази седмица и попитай отново."
-        lines = []
-        for i, row in ranked.head(5).iterrows():
-            medal = ["🥇", "🥈", "🥉"][i] if i < 3 else f"{i+1}."
-            lines.append(f"{medal} **{row['student']}** — {row['average']:.2f} ({int(row['grade_count'])} оценки)")
-        winner = ranked.iloc[0]
-        return (
-            f"## 🏆 Седмичен отчет на GITI\n"
-            f"**Период:** {start:%d.%m.%Y} – {end:%d.%m.%Y}\n\n"
-            + "\n".join(lines)
-            + f"\n\n🎉 **Ученик на седмицата: {winner['student']}!**\n\n"
-            f"Награда: **Златна звезда на GITI ⭐**\n\n"
-            "Класирането използва средния успех от оценките, въведени през тази седмица. При равен успех предимство има ученикът с повече оценки."
-        )
-
-    if any(k in q for k in ["първо място", "класац", "най-висок успех", "лидер", "най-добър успех"]):
-        if "по " in q:
-            subject_query = q.split("по ", 1)[1].strip(" ?.! ")
-            matches = subjects_df[subjects_df["name"].str.lower().str.contains(re.escape(subject_query), na=False)]
-            if matches.empty:
-                return "Не разпознах предмета. Провери името му в страницата „Предмети и уроци“."
-            sub = matches.iloc[0]
-            tmp = grades_df[grades_df["subject_id"] == sub["id"]]
-            if tmp.empty:
-                return f"Все още няма оценки по {sub['name']}."
-            av = tmp.groupby(["student_id", "student"], as_index=False).grade.mean()
-            av = av.sort_values("grade", ascending=False)
-            first = av.iloc[0]
-            return f"🥇 Най-висок среден успех по **{sub['name']}** има **{first['student']}** — **{first['grade']:.2f}**."
-        ranked = summary_df.dropna(subset=["average"]).sort_values(
-            ["average", "grade_count"], ascending=[False, False]
-        )
-        if ranked.empty:
-            return "Все още няма оценки за класация."
-        first = ranked.iloc[0]
-        return f"🥇 На първо място е **{first['name']}** със среден успех **{first['average']:.2f}** от {int(first['grade_count'])} оценки."
-
-    if any(k in q for k in ["още оцен", "минимум", "нужда от оцен", "липсващ"]):
-        missing = []
-        for row in subject_avgs.itertuples():
-            minimum = int(subjects_df.loc[subjects_df.id == row.subject_id, "min_grades"].iloc[0])
-            if row.grade_count < minimum:
-                missing.append(
-                    f"- **{row.student}** — {row.subject}: нужни са още **{minimum-row.grade_count}** (има {row.grade_count} от {minimum})."
-                )
-        return "### Ученици, които имат нужда от още оценки\n\n" + "\n".join(missing) if missing else "Всички ученици покриват минималния брой оценки по всички предмети."
-
-    if any(k in q for k in ["отчет", "справка", "доклад"]):
-        for name in students_df["name"].tolist():
-            if name.lower() in q:
-                return student_report(name)
-        return "За индивидуален отчет напиши името и фамилията, например: „Направи отчет за Мария Иванова“."
-
-    if any(k in q for k in ["колко оцен", "брой оцен"]):
-        for subject_name in subjects_df["name"].tolist():
-            if subject_name.lower() in q:
-                count = int((grades_df["subject"] == subject_name).sum())
-                return f"Има **{count}** въведени оценки по **{subject_name}** за целия клас."
-        return f"В дневника има общо **{len(grades_df)}** въведени оценки. Посочи предмет, ако искаш справка само за него."
-
-    if any(k in q for k in ["среден успех", "average", "средна оценка"]):
-        for name in students_df["name"].tolist():
-            if name.lower() in q:
-                row = summary_df[summary_df["name"] == name].iloc[0]
-                return f"Средният успех на **{name}** от всички въведени оценки е **{avg_text(row.average)}**."
-        if grades_df.empty:
-            return "Все още няма въведени оценки."
-        return f"Средният успех на класа от всички въведени оценки е **{grades_df.grade.mean():.2f}**."
-
-    if any(k in q for k in ["здравей", "здрасти", "привет", "hello"]):
-        return "Здравей! Аз съм GITI. 😊 Мога да анализирам дневника, да правя отчети, класации и седмични награди."
-    if any(k in q for k in ["помощ", "какво можеш", "команди", "как работиш"]):
-        return (
-            "Мога да:\n"
-            "- показвам класацията на 9.Б и първото място;\n"
-            "- намирам лидера по конкретен предмет;\n"
-            "- проверявам кой има нужда от още оценки;\n"
-            "- правя индивидуален отчет за ученик;\n"
-            "- изчислявам среден успех и брой оценки;\n"
-            "- правя седмичен отчет и определям ученик на седмицата;\n"
-            "- давам златна звезда на седмичния победител.\n\n"
-            "Мога да отговарям и на някои общи учебни въпроси, но работя без външен AI модел и не разбирам всяка свободна тема."
-        )
-    if any(k in q for k in ["фотосинтеза", "хлорофил"]):
-        return "Фотосинтезата е процес, при който зелените растения използват светлинна енергия, вода и въглероден диоксид, за да образуват глюкоза и да отделят кислород. Тя протича основно в хлоропластите, където се намира хлорофилът."
-    if "питагор" in q:
-        return "Питагоровата теорема важи за правоъгълен триъгълник: **a² + b² = c²**, където c е хипотенузата."
-    if "нютон" in q:
-        return "Вторият закон на Нютон описва връзката между сила, маса и ускорение: **F = m · a**."
-    if "столица на българия" in q:
-        return "Столицата на България е **София**."
-    if any(k in q for k in ["благодаря", "мерси"]):
-        return "Моля! Радвам се, че съм полезен. 😊"
-    if any(k in q for k in ["как си", "какво правиш"]):
-        return "Добре съм и съм готов да помогна! 😊"
-    return (
-        "Разбирам въпроса ти, но тази версия на GITI работи с вградени правила и данните от дневника, "
-        "а не с генеративен AI модел. Затова не мога надеждно да отговоря на всяка свободна тема. "
-        "Опитай с „Какво можеш?“ или задай въпрос за оценките и учениците."
-    )
-
-
-# -------------------- Навигация --------------------
-with st.sidebar:
-    st.markdown("## 📚 GITI дневник")
-    st.caption("ТВОЯТА УЧИТЕЛСКА СТАЯ")
-    page = st.radio("НАВИГАЦИЯ", [
-        "🏠 Начало", "👩‍🎓 Ученици", "📝 Оценки",
-        "📖 Предмети и уроци", "🏆 Класация",
-        "📊 Статистика", "🤖 GITI асистент"
-    ])
-    st.markdown("---")
-    st.caption("Локално приложение • SQLite")
-    st.caption("Клас: 9.Б")
-
-students_df = students()
-subjects_df = subjects()
-grades_df = grade_data()
-summary_df = student_summary()
-subject_avgs = averages_by_student_subject()
-
-
-# -------------------- Начало --------------------
-if page == "🏠 Начало":
-    header("Здравейте! 👋", "Вашият дигитален дневник — оценки, напредък и организация на едно място.")
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        metric("УЧЕНИЦИ", len(students_df), "В активния клас")
-    with c2:
-        metric("ПРЕДМЕТИ", len(subjects_df), "В учебната програма")
-    with c3:
-        metric("ВЪВЕДЕНИ ОЦЕНКИ", len(grades_df), "Общо записани")
-    with c4:
-        metric("СРЕДЕН УСПЕХ", avg_text(grades_df.grade.mean() if not grades_df.empty else None), "За всички оценки")
-
-    left, right = st.columns([1.25, 1])
+    left, right = st.columns([1.35, 1])
     with left:
-        st.subheader("Последно въведени оценки")
-        if grades_df.empty:
-            st.info("Все още няма оценки. Добавете първата от страницата „Оценки“.")
-        else:
-            recent = grades_df.head(7)[["student", "subject", "grade", "grade_date"]].copy()
-            recent.columns = ["Ученик", "Предмет", "Оценка", "Дата"]
-            st.dataframe(recent, use_container_width=True, hide_index=True)
+        st.subheader("🕒 Последни оценки")
+        html = "<div class='card'>"
+        for _, r in grades.head(8).iterrows():
+            html += (f"<div class='leader'>{chip(r.grade)}<div class='nm'>{r.student}"
+                     f"<div style='font-weight:400;color:#6b7b77;font-size:.8rem'>{r.subject} · {r.note or ''}</div></div>"
+                     f"<div style='color:#8a958f;font-size:.8rem'>{r.grade_date}</div></div>")
+        st.markdown(html + "</div>", unsafe_allow_html=True)
     with right:
-        st.subheader("Лидери в класа")
-        ranked = summary_df.dropna(subset=["average"]).sort_values(
-            ["average", "grade_count"], ascending=[False, False]
-        ).head(5)
-        if ranked.empty:
-            st.info("Класацията ще се появи след въвеждане на оценки.")
-        else:
-            for i, row in enumerate(ranked.itertuples(), 1):
-                medal = ["🥇", "🥈", "🥉", "4.", "5."][i - 1]
-                st.markdown(f"**{medal} {row.name}**")
-                st.progress(min(max(float(row.average) / 6, 0), 1),
-                            text=f"Среден успех: {row.average:.2f} • {row.grade_count} оценки")
+        st.subheader("🏆 Лидери в класа")
+        rk = ranking(grades).head(5)
+        html = "<div class='card'>"
+        for _, r in rk.iterrows():
+            p = r["Място"]
+            pct = (r["Среден успех"] - 2) / 4 * 100
+            html += (f"<div class='leader'><div class='pos p{p}'>{p}</div><div class='nm'>{r['Ученик']}"
+                     f"<div class='bar'><div style='width:{pct:.0f}%'></div></div></div>"
+                     f"<b style='color:#0f4c45'>{r['Среден успех']:.2f}</b></div>")
+        st.markdown(html + "</div>", unsafe_allow_html=True)
 
-    st.markdown("---")
-    st.subheader("🏆 Ученик на седмицата")
-    weekly, week_start, week_end = weekly_ranking()
-    if weekly.empty:
-        st.info(f"Няма оценки за текущата седмица ({week_start:%d.%m.%Y} – {week_end:%d.%m.%Y}).")
+    st.subheader("⭐ Ученик на седмицата")
+    wr, w, start, end = weekly(grades)
+    if wr.empty:
+        st.info("Тази седмица още няма въведени оценки.")
     else:
-        winner = weekly.iloc[0]
-        st.success(f"Текущ лидер: {winner['student']} — {winner['average']:.2f} от {int(winner['grade_count'])} оценки.")
-    if st.button("Запиши седмичния победител в Залата на славата"):
-        ok, message = save_weekly_award()
-        (st.success if ok else st.warning)(message)
-        st.rerun()
+        r = wr.iloc[0]
+        st.markdown(
+            f"<div class='star'><div style='color:#a07514;font-weight:700;font-size:.8rem;letter-spacing:1.5px'>"
+            f"СЕДМИЦА {start:%d.%m} – {end:%d.%m.%Y}</div><div class='big'>🏅 {r['Ученик']}</div>"
+            f"Среден успех <b>{r['Среден успех']:.2f}</b> от {r['Оценки']} оценки тази седмица.</div>",
+            unsafe_allow_html=True,
+        )
+        st.write("")
+        if st.button("Запиши в Залата на славата"):
+            run("INSERT OR REPLACE INTO hall_of_fame(week_start, student_name, average) VALUES (?,?,?)",
+                (start.isoformat(), r["Ученик"], float(r["Среден успех"])))
+            st.success(f"{r['Ученик']} е записан(а) в Залата на славата!")
+        hof = q("SELECT week_start AS 'Седмица от', student_name AS 'Ученик', average AS 'Успех' "
+                "FROM hall_of_fame ORDER BY week_start DESC")
+        if not hof.empty:
+            with st.expander("🏛️ Зала на славата"):
+                st.dataframe(hof, hide_index=True, width="stretch")
 
 
-# -------------------- Ученици --------------------
-elif page == "👩‍🎓 Ученици":
-    header("Ученици", "Управлявайте списъка на 9.Б и следете индивидуалния напредък.")
-    a, b = st.columns([1, 1.5])
-    with a:
-        st.subheader("Добави ученик")
+def page_students(students, subjects, grades):
+    hero("Ученици", f"Списъкът на {CLASS_NAME} и индивидуалният напредък на всеки ученик.", "🎒")
+    left, right = st.columns([1, 1.6])
+    with left:
+        st.subheader("➕ Добави ученик")
         with st.form("add_student", clear_on_submit=True):
             name = st.text_input("Име и фамилия")
-            class_name = st.text_input("Клас", value="9.Б")
-            submitted = st.form_submit_button("Добави ученик", type="primary")
-            if submitted:
-                if name.strip():
-                    with db() as c:
-                        c.execute("INSERT INTO students(name,class_name) VALUES(?,?)",
-                                  (name.strip(), class_name.strip() or "9.Б"))
-                    st.success("Ученикът е добавен.")
+            cls = st.text_input("Клас", value=CLASS_NAME)
+            if st.form_submit_button("Добави ученик"):
+                if len(name.strip().split()) >= 2:
+                    run("INSERT INTO students(name, class_name) VALUES (?,?)", (name.strip(), cls.strip()))
+                    st.success(f"{name} е добавен(а).")
                     st.rerun()
                 else:
-                    st.warning("Въведете име.")
-    with b:
-        st.subheader(f"Списък на учениците · {len(students_df)}")
-        search = st.text_input("🔎 Търси ученик", placeholder="Започнете да пишете име...")
-        view = students_df.copy()
-        if search:
-            view = view[view.name.str.contains(search, case=False, na=False)]
-        view = view.merge(summary_df[["id", "average", "grade_count"]], on="id", how="left")
-        view["Среден успех"] = view.average.apply(avg_text)
-        view["Брой оценки"] = view.grade_count.fillna(0).astype(int)
-        st.dataframe(
-            view[["name", "class_name", "Среден успех", "Брой оценки"]].rename(
-                columns={"name": "Ученик", "class_name": "Клас"}
-            ), use_container_width=True, hide_index=True
-        )
-
-    with st.expander("Редактирай или премахни ученик"):
-        if not students_df.empty:
-            sid = st.selectbox("Избери ученик", students_df.id,
-                               format_func=lambda x: students_df.loc[students_df.id == x, "name"].iloc[0])
-            selected = students_df[students_df.id == sid].iloc[0]
-            new_name = st.text_input("Име", value=selected["name"], key="edit_student_name")
-            new_class = st.text_input("Клас", value=selected["class_name"], key="edit_student_class")
-            e1, e2 = st.columns(2)
-            with e1:
-                if st.button("Запази промените"):
-                    with db() as c:
-                        c.execute("UPDATE students SET name=?,class_name=? WHERE id=?",
-                                  (new_name.strip(), new_class.strip(), int(sid)))
-                    st.success("Промените са запазени.")
-                    st.rerun()
-            with e2:
-                if st.button("Изтрий ученика"):
-                    with db() as c:
-                        c.execute("DELETE FROM grades WHERE student_id=?", (int(sid),))
-                        c.execute("DELETE FROM weekly_awards WHERE student_id=?", (int(sid),))
-                        c.execute("DELETE FROM students WHERE id=?", (int(sid),))
-                    st.warning("Ученикът и свързаните му оценки са изтрити.")
-                    st.rerun()
-
-
-# -------------------- Оценки --------------------
-elif page == "📝 Оценки":
-    header("Оценки", "Въвеждайте оценки и виждайте средния успех по предмет веднага.")
-    if students_df.empty or subjects_df.empty:
-        st.warning("Добавете поне един ученик и един предмет.")
-    else:
-        with st.form("add_grade_form", clear_on_submit=True):
-            st.subheader("Нова оценка")
-            x1, x2, x3 = st.columns(3)
-            with x1:
-                sid = st.selectbox("Ученик", students_df.id,
-                                   format_func=lambda x: students_df.loc[students_df.id == x, "name"].iloc[0])
-            with x2:
-                subid = st.selectbox("Предмет", subjects_df.id,
-                                     format_func=lambda x: subjects_df.loc[subjects_df.id == x, "name"].iloc[0])
-            with x3:
-                grade = st.selectbox("Оценка", [2, 3, 4, 5, 6], index=3)
-            x4, x5 = st.columns(2)
-            with x4:
-                gdate = st.date_input("Дата", value=date.today())
-            with x5:
-                note = st.text_input("Бележка (по желание)", placeholder="Контролно, устен отговор...")
-            save = st.form_submit_button("💾 Запиши оценката", type="primary")
-            if save:
-                add_grade(sid, subid, grade, gdate, note.strip())
-                st.success("Оценката е записана.")
+                    st.error("Въведете име и фамилия.")
+        with st.expander("✏️ Редактирай или премахни ученик"):
+            sel = st.selectbox("Ученик", students["name"], key="edit_st")
+            sid = int(students[students.name == sel].id.iloc[0])
+            new = st.text_input("Ново име", value=sel)
+            a, b = st.columns(2)
+            if a.button("Запази"):
+                run("UPDATE students SET name=? WHERE id=?", (new.strip(), sid))
                 st.rerun()
-
-    st.markdown("---")
-    st.subheader("Среден успех по предмет")
-    if not students_df.empty and not subjects_df.empty:
-        chosen_student = st.selectbox(
-            "Избери ученик за справка", students_df.id,
-            format_func=lambda x: students_df.loc[students_df.id == x, "name"].iloc[0],
-            key="grade_student_filter"
-        )
-        per = subject_avgs[subject_avgs.student_id == chosen_student].copy()
-        per = per.merge(subjects_df[["id", "min_grades"]], left_on="subject_id", right_on="id", how="left")
-        cols = st.columns(3)
-        for i, row in enumerate(per.itertuples()):
-            with cols[i % 3]:
-                avg = "—" if pd.isna(row.average) else f"{row.average:.2f}"
-                st.markdown(
-                    f'<div class="metric-card"><div class="metric-label">{row.subject}</div>'
-                    f'<div class="metric-value">{avg}</div>'
-                    f'<div class="metric-note">{row.grade_count} от минимум {row.min_grades} оценки</div></div>',
-                    unsafe_allow_html=True
-                )
-
-    st.markdown("---")
-    st.subheader("Всички оценки")
-    if grades_df.empty:
-        st.info("Няма въведени оценки.")
-    else:
-        filter_subject = st.selectbox("Филтър по предмет", ["Всички"] + subjects_df.name.tolist())
-        filter_student = st.selectbox("Филтър по ученик", ["Всички"] + students_df.name.tolist())
-        filtered = grades_df.copy()
-        if filter_subject != "Всички":
-            filtered = filtered[filtered.subject == filter_subject]
-        if filter_student != "Всички":
-            filtered = filtered[filtered.student == filter_student]
-        st.dataframe(
-            filtered[["student", "subject", "grade", "grade_date", "note"]].rename(columns={
-                "student": "Ученик", "subject": "Предмет", "grade": "Оценка",
-                "grade_date": "Дата", "note": "Бележка"
-            }), use_container_width=True, hide_index=True
-        )
-        with st.expander("Изтриване на грешно въведена оценка"):
-            gid = st.selectbox(
-                "Избери запис", filtered.id.tolist(),
-                format_func=lambda x: (lambda r: f"#{r.id} · {r.student} · {r.subject} · {r.grade}")(
-                    filtered[filtered.id == x].iloc[0])
-            )
-            if st.button("Изтрий избраната оценка"):
-                with db() as c:
-                    c.execute("DELETE FROM grades WHERE id=?", (int(gid),))
-                st.success("Оценката е изтрита.")
+            if b.button("Премахни"):
+                run("DELETE FROM students WHERE id=?", (sid,))
                 st.rerun()
-
-
-# -------------------- Предмети и уроци --------------------
-elif page == "📖 Предмети и уроци":
-    header("Предмети и уроци", "Настройте минималния брой оценки и водете дневник на материала.")
-    left, right = st.columns([1, 1.3])
-    with left:
-        st.subheader("Добави предмет")
-        with st.form("add_subject", clear_on_submit=True):
-            sname = st.text_input("Име на предмет")
-            min_count = st.number_input("Минимален брой оценки за срока", 1, 20, 2)
-            if st.form_submit_button("Добави предмет", type="primary"):
-                if sname.strip():
-                    try:
-                        with db() as c:
-                            c.execute("INSERT INTO subjects(name,min_grades) VALUES(?,?)",
-                                      (sname.strip(), int(min_count)))
-                        st.success("Предметът е добавен.")
-                        st.rerun()
-                    except sqlite3.IntegrityError:
-                        st.error("Този предмет вече съществува.")
-                else:
-                    st.warning("Въведете име на предмет.")
-        st.subheader("Предмети и минимални оценки")
-        for r in subjects_df.itertuples():
-            st.markdown(f"**{r.name}** · минимум {r.min_grades}")
-        with st.expander("Промени минимум или изтрий предмет"):
-            if not subjects_df.empty:
-                subid = st.selectbox(
-                    "Предмет", subjects_df.id,
-                    format_func=lambda x: subjects_df.loc[subjects_df.id == x, "name"].iloc[0],
-                    key="subject_edit"
-                )
-                min_new = st.number_input(
-                    "Нов минимален брой", 1, 20,
-                    int(subjects_df.loc[subjects_df.id == subid, "min_grades"].iloc[0])
-                )
-                if st.button("Запази минимума"):
-                    with db() as c:
-                        c.execute("UPDATE subjects SET min_grades=? WHERE id=?", (int(min_new), int(subid)))
-                    st.rerun()
-                if st.button("Изтрий предмета"):
-                    with db() as c:
-                        c.execute("DELETE FROM grades WHERE subject_id=?", (int(subid),))
-                        c.execute("DELETE FROM lessons WHERE subject_id=?", (int(subid),))
-                        c.execute("DELETE FROM subjects WHERE id=?", (int(subid),))
-                    st.warning("Предметът и свързаните записи са изтрити.")
-                    st.rerun()
-
     with right:
-        st.subheader("Добави проведен урок")
-        if not subjects_df.empty:
-            with st.form("add_lesson", clear_on_submit=True):
-                lesson_sub = st.selectbox(
-                    "Предмет", subjects_df.id,
-                    format_func=lambda x: subjects_df.loc[subjects_df.id == x, "name"].iloc[0]
-                )
-                lesson_date = st.date_input("Дата на урока", value=date.today(), key="lesson_date")
-                topic = st.text_input("Тема на урока")
-                homework = st.text_area("Домашна работа")
-                if st.form_submit_button("Запиши урок", type="primary"):
-                    if topic.strip():
-                        with db() as c:
-                            c.execute(
-                                "INSERT INTO lessons(subject_id,lesson_date,topic,homework) VALUES(?,?,?,?)",
-                                (int(lesson_sub), str(lesson_date), topic.strip(), homework.strip())
-                            )
-                        st.success("Урокът е записан.")
-                        st.rerun()
-                    else:
-                        st.warning("Въведете тема.")
-        st.subheader("Последни уроци")
-        lesson_df = read_df("""
-            SELECT l.id,sub.name subject,l.lesson_date,l.topic,l.homework
-            FROM lessons l JOIN subjects sub ON sub.id=l.subject_id
-            ORDER BY l.lesson_date DESC,l.id DESC
-        """)
-        if lesson_df.empty:
-            st.info("Все още няма записани уроци.")
-        else:
-            st.dataframe(
-                lesson_df[["subject", "lesson_date", "topic", "homework"]].rename(columns={
-                    "subject": "Предмет", "lesson_date": "Дата",
-                    "topic": "Тема", "homework": "Домашна работа"
-                }), use_container_width=True, hide_index=True
-            )
+        st.subheader(f"👥 Списък · {len(students)}")
+        search = st.text_input("🔎 Търси ученик", placeholder="Започнете да пишете име…")
+        agg = grades.groupby("student").grade.agg(["mean", "count"])
+        df = students.copy()
+        df["Среден успех"] = df.name.map(agg["mean"]).round(2)
+        df["Брой оценки"] = df.name.map(agg["count"]).fillna(0).astype(int)
+        df["Оценка"] = df["Среден успех"].map(grade_word)
+        df = df.rename(columns={"name": "Ученик", "class_name": "Клас"})
+        if search:
+            df = df[df["Ученик"].str.contains(search, case=False)]
+        df.insert(0, "№", range(1, len(df) + 1))
+        st.dataframe(df[["№", "Ученик", "Клас", "Среден успех", "Оценка", "Брой оценки"]], hide_index=True,
+                     width="stretch", height=420,
+                     column_config={"Среден успех": st.column_config.ProgressColumn(
+                         "Среден успех", min_value=2, max_value=6, format="%.2f")})
 
-
-# -------------------- Класация --------------------
-elif page == "🏆 Класация":
-    header("Класация на класа", "Подреждане по среден успех от всички въведени оценки.")
-    ranked = summary_df.dropna(subset=["average"]).sort_values(
-        ["average", "grade_count"], ascending=[False, False]
-    ).reset_index(drop=True)
-    if ranked.empty:
-        st.info("Класацията ще се попълни автоматично, когато въведете оценки.")
-    else:
-        top = ranked.iloc[0]
-        st.markdown(
-            f'<div class="panel"><div class="small-muted">🥇 ПЪРВО МЯСТО В КЛАСА</div>'
-            f'<h2>{top["name"]}</h2><div class="metric-value">{top["average"]:.2f} / 6.00</div>'
-            f'<div class="small-muted">{int(top["grade_count"])} въведени оценки</div></div>',
-            unsafe_allow_html=True
+    st.subheader("🔍 Профил на ученик")
+    who = st.selectbox("Избери ученик", students["name"], key="profile")
+    g = grades[grades.student == who]
+    c = st.columns(3)
+    kpi(c[0], "Среден успех", f"{g.grade.mean():.2f}" if len(g) else "-", grade_word(g.grade.mean()) if len(g) else "", True)
+    kpi(c[1], "Брой оценки", len(g), "във всички предмети")
+    kpi(c[2], "Шестици", int((g.grade == 6).sum()), "отлични оценки")
+    st.write("")
+    cols = st.columns(2)
+    for i, (_, sb) in enumerate(subjects.iterrows()):
+        sg = g[g.subject == sb["name"]]
+        chips = "".join(chip(x) for x in sg.grade.tolist()) or "<span style='color:#8a958f'>няма оценки</span>"
+        avg = f"{sg.grade.mean():.2f}" if len(sg) else "-"
+        cols[i % 2].markdown(
+            f"<div class='card' style='display:flex;justify-content:space-between;align-items:center'>"
+            f"<div><b>{sb['icon']} {sb['name']}</b><br>{chips}</div>"
+            f"<div style='font-size:1.4rem;font-weight:800;color:#0f4c45'>{avg}</div></div>",
+            unsafe_allow_html=True,
         )
-        table = ranked.copy()
-        table.insert(0, "Място", range(1, len(table) + 1))
-        table["Среден успех"] = table.average.round(2)
-        table["Оценки"] = table.grade_count
-        st.dataframe(
-            table[["Място", "name", "Среден успех", "Оценки"]].rename(columns={"name": "Ученик"}),
-            use_container_width=True, hide_index=True
-        )
-    st.caption("Учениците без оценки не участват. При равен среден успех предимство има ученикът с повече оценки.")
 
 
-# -------------------- Статистика --------------------
-elif page == "📊 Статистика":
-    header("Статистика", "Анализ на успеха по ученици и предмети.")
-    if grades_df.empty:
-        st.info("Добавете оценки, за да се появят статистиките.")
-    else:
+def page_grades(students, subjects, grades):
+    hero("Оценки", "Въвеждайте оценки и следете минимума по всеки предмет.", "📝")
+    st.subheader("Нова оценка")
+    with st.form("new_grade", clear_on_submit=True):
         a, b, c = st.columns(3)
-        with a:
-            metric("ОБЩ СРЕДЕН УСПЕХ", f"{grades_df.grade.mean():.2f}", "От всички оценки")
-        with b:
-            metric("НАЙ-ВИСОКА ОЦЕНКА", f"{grades_df.grade.max():.0f}", "Максимална записана оценка")
-        with c:
-            metric("НАЙ-НИСКА ОЦЕНКА", f"{grades_df.grade.min():.0f}", "Минимална записана оценка")
-        l, r = st.columns(2)
-        with l:
-            st.subheader("Среден успех по предмет")
-            bysub = grades_df.groupby("subject", as_index=False).grade.mean().sort_values("grade", ascending=False)
-            bysub["grade"] = bysub.grade.round(2)
-            st.bar_chart(bysub.set_index("subject"))
-            st.dataframe(
-                bysub.rename(columns={"subject": "Предмет", "grade": "Среден успех"}),
-                hide_index=True, use_container_width=True
-            )
-        with r:
-            st.subheader("Разпределение на оценките")
-            dist = grades_df.grade.value_counts().reindex([2, 3, 4, 5, 6], fill_value=0)
-            dist = dist.rename_axis("Оценка").reset_index(name="Брой")
-            st.bar_chart(dist.set_index("Оценка"))
-            st.dataframe(dist, hide_index=True, use_container_width=True)
+        s = a.selectbox("Ученик", students["name"])
+        sb = b.selectbox("Предмет", subjects["name"])
+        g = c.selectbox("Оценка", [6, 5, 4, 3, 2], format_func=lambda x: f"{x} · {GRADE_WORDS[x]}")
+        d, n = st.columns([1, 2])
+        dt = d.date_input("Дата", value=date.today())
+        note = n.text_input("Бележка (по желание)", placeholder="Контролно, устно изпитване…")
+        if st.form_submit_button("💾 Запиши оценката"):
+            run("INSERT INTO grades(student_id, subject_id, grade, grade_date, note) VALUES (?,?,?,?,?)",
+                (int(students[students.name == s].id.iloc[0]), int(subjects[subjects.name == sb].id.iloc[0]),
+                 int(g), dt.isoformat(), note))
+            st.success(f"Записано: {s} · {sb} · {g}")
+            st.rerun()
 
-        st.subheader("Кой има нужда от още оценки?")
-        missing = []
-        for row in subject_avgs.itertuples():
-            minimum = int(subjects_df.loc[subjects_df.id == row.subject_id, "min_grades"].iloc[0])
-            if row.grade_count < minimum:
-                missing.append({
-                    "Ученик": row.student, "Предмет": row.subject,
-                    "Има": row.grade_count, "Минимум": minimum,
-                    "Още нужни": minimum - row.grade_count
-                })
-        if missing:
-            st.dataframe(pd.DataFrame(missing), hide_index=True, use_container_width=True)
+    st.divider()
+    st.subheader("📚 Успех по предмет за ученик")
+    who = st.selectbox("Избери ученик", students["name"], key="grades_who")
+    gg = grades[grades.student == who]
+    cols = st.columns(5)
+    for i, (_, sb) in enumerate(subjects.iterrows()):
+        sg = gg[gg.subject == sb["name"]]
+        ok = len(sg) >= sb.min_grades
+        avg = f"{sg.grade.mean():.2f}" if len(sg) else "-"
+        status = (f"<span class='ok'>✔ {len(sg)} от мин. {sb.min_grades}</span>" if ok
+                  else f"<span class='warn'>✖ {len(sg)} от мин. {sb.min_grades}</span>")
+        cols[i % 5].markdown(
+            f"<div class='subj-card'><div class='t'>{sb['icon']} {sb['name']}</div>"
+            f"<div class='avg'>{avg}</div>{''.join(chip(x) for x in sg.grade)}<br>{status}</div>",
+            unsafe_allow_html=True,
+        )
+
+    st.divider()
+    st.subheader("🗂️ Всички оценки")
+    f1, f2 = st.columns(2)
+    fs = f1.selectbox("Филтър по предмет", ["Всички"] + subjects["name"].tolist())
+    fw = f2.selectbox("Филтър по ученик", ["Всички"] + students["name"].tolist())
+    view = grades
+    if fs != "Всички":
+        view = view[view.subject == fs]
+    if fw != "Всички":
+        view = view[view.student == fw]
+    st.dataframe(
+        view.rename(columns={"student": "Ученик", "subject": "Предмет", "grade": "Оценка",
+                             "grade_date": "Дата", "note": "Бележка"})[["Ученик", "Предмет", "Оценка", "Дата", "Бележка"]],
+        hide_index=True, width="stretch", height=380,
+    )
+    with st.expander("🗑️ Изтриване на грешно въведена оценка"):
+        if view.empty:
+            st.write("Няма оценки.")
         else:
-            st.success("Всички ученици имат необходимия минимален брой оценки по всички предмети.")
+            opts = {f"#{r.id} · {r.student} · {r.subject} · {r.grade} · {r.grade_date}": int(r.id)
+                    for r in view.head(200).itertuples()}
+            pick = st.selectbox("Оценка", list(opts))
+            if st.button("Изтрий оценката"):
+                run("DELETE FROM grades WHERE id=?", (opts[pick],))
+                st.rerun()
 
-        st.markdown("---")
-        st.subheader("Седмична класация")
-        weekly, start, end = weekly_ranking()
-        st.caption(f"Период: {start:%d.%m.%Y} – {end:%d.%m.%Y}")
-        if weekly.empty:
-            st.info("Няма оценки за текущата седмица.")
-        else:
-            st.dataframe(
-                weekly.rename(columns={"student": "Ученик", "average": "Среден успех",
-                                       "grade_count": "Брой оценки"}),
-                hide_index=True, use_container_width=True
+
+def page_subjects(students, subjects, grades):
+    hero("Предмети и уроци", "Минимален брой оценки за срока и дневник на преподадения материал.", "📚")
+    left, right = st.columns(2)
+    with left:
+        st.subheader("➕ Добави предмет")
+        with st.form("add_subj", clear_on_submit=True):
+            n = st.text_input("Име на предмет")
+            ic = st.text_input("Иконка (емоджи)", value="📘")
+            m = st.number_input("Минимален брой оценки за срока", min_value=1, max_value=10, value=2)
+            if st.form_submit_button("Добави предмет") and n.strip():
+                try:
+                    run("INSERT INTO subjects(name, icon, min_grades) VALUES (?,?,?)", (n.strip(), ic, int(m)))
+                    st.rerun()
+                except sqlite3.IntegrityError:
+                    st.error("Такъв предмет вече съществува.")
+        st.subheader("Предмети и минимум оценки")
+        avg = grades.groupby("subject").grade.mean()
+        html = "<div class='card'>"
+        for _, sb in subjects.iterrows():
+            a = avg.get(sb["name"])
+            a_txt = f"{a:.2f}" if a is not None and not pd.isna(a) else "-"
+            html += (f"<div class='leader'><div class='pos'>{sb['icon']}</div><div class='nm'>{sb['name']}"
+                     f"<div style='font-weight:400;color:#6b7b77;font-size:.8rem'>минимум {sb.min_grades} оценки</div></div>"
+                     f"<b style='color:#0f4c45'>{a_txt}</b></div>")
+        st.markdown(html + "</div>", unsafe_allow_html=True)
+        with st.expander("⚙️ Промени минимум или изтрий предмет"):
+            sel = st.selectbox("Предмет", subjects["name"], key="subj_edit")
+            row = subjects[subjects.name == sel].iloc[0]
+            nm = st.number_input("Нов минимум", 1, 10, int(row.min_grades))
+            a, b = st.columns(2)
+            if a.button("Запази минимума"):
+                run("UPDATE subjects SET min_grades=? WHERE id=?", (int(nm), int(row.id)))
+                st.rerun()
+            if b.button("Изтрий предмета"):
+                run("DELETE FROM subjects WHERE id=?", (int(row.id),))
+                st.rerun()
+    with right:
+        st.subheader("🧑‍🏫 Добави проведен урок")
+        with st.form("lesson", clear_on_submit=True):
+            sb = st.selectbox("Предмет", subjects["name"])
+            dt = st.date_input("Дата на урока", value=date.today())
+            topic = st.text_input("Тема на урока")
+            hw = st.text_area("Домашна работа")
+            if st.form_submit_button("Запиши урок") and topic.strip():
+                run("INSERT INTO lessons(subject_id, lesson_date, topic, homework) VALUES (?,?,?,?)",
+                    (int(subjects[subjects.name == sb].id.iloc[0]), dt.isoformat(), topic.strip(), hw.strip()))
+                st.rerun()
+        st.subheader("Последни уроци")
+        les = q("""SELECT l.lesson_date, s.name AS subject, s.icon, l.topic, l.homework
+                   FROM lessons l JOIN subjects s ON s.id=l.subject_id ORDER BY l.lesson_date DESC, l.id DESC LIMIT 10""")
+        if les.empty:
+            st.info("Все още няма записани уроци.")
+        for r in les.itertuples():
+            st.markdown(
+                f"<div class='card'><div style='color:#8a958f;font-size:.8rem'>{r.lesson_date} · {r.icon} {r.subject}</div>"
+                f"<b>{r.topic}</b><br><span style='font-size:.9rem'>🏠 {r.homework or 'няма'}</span></div>",
+                unsafe_allow_html=True,
             )
 
 
-# -------------------- GITI асистент --------------------
-elif page == "🤖 GITI асистент":
-    header("GITI — твоят учителски асистент", "Помощ с дневника, класации, отчети и учебни въпроси.")
-    st.markdown("""
-    <div class="panel">
-      <h3 style="margin-top:0">💬 Попитай GITI</h3>
-      <p class="small-muted">Пиши на български с нормални изречения. GITI може да анализира данните в дневника,
-      да прави индивидуални и седмични отчети и да проверява нуждата от оценки.</p>
-    </div>
-    """, unsafe_allow_html=True)
-    st.caption("GITI работи без API ключ чрез вградени правила и локалната база данни. Това не е генеративен AI модел и не може да отговори надеждно на всяка свободна тема.")
+def page_ranking(students, subjects, grades):
+    hero("Класация на класа", "Подреждане по среден успех от всички въведени оценки.", "🏆")
+    rk = ranking(grades)
+    if rk.empty:
+        st.info("Няма оценки.")
+        return
+    podium = st.columns(3)
+    medals = ["🥇", "🥈", "🥉"]
+    for i, col in enumerate(podium):
+        if i < len(rk):
+            r = rk.iloc[i]
+            col.markdown(
+                f"<div class='kpi {'accent' if i == 0 else ''}' style='text-align:center'>"
+                f"<div style='font-size:2.6rem'>{medals[i]}</div><div class='label'>{i + 1}. място</div>"
+                f"<div style='font-size:1.25rem;font-weight:800;color:#12312e'>{r['Ученик']}</div>"
+                f"<div class='value'>{r['Среден успех']:.2f}</div><div class='hint'>{r['Оценки']} оценки</div></div>",
+                unsafe_allow_html=True,
+            )
+    st.write("")
+    rk["Оценка"] = rk["Среден успех"].map(grade_word)
+    st.dataframe(rk, hide_index=True, width="stretch", height=600,
+                 column_config={"Среден успех": st.column_config.ProgressColumn(
+                     "Среден успех", min_value=2, max_value=6, format="%.2f")})
+    st.caption("Учениците без оценки не участват. При равен успех по-напред е ученикът с повече оценки.")
 
-    if "chat_history" not in st.session_state:
-        st.session_state.chat_history = []
+    st.subheader("📚 Класация по предмет")
+    sb = st.selectbox("Предмет", subjects["name"], key="rank_subj")
+    st.dataframe(ranking(grades[grades.subject == sb]), hide_index=True, width="stretch")
+
+
+def page_stats(students, subjects, grades):
+    hero("Статистика", "Анализ на успеха по ученици и предмети.", "📊")
+    c = st.columns(4)
+    kpi(c[0], "Общ среден успех", f"{grades.grade.mean():.2f}", "от всички оценки", True)
+    kpi(c[1], "Шестици", int((grades.grade == 6).sum()), "отлични оценки")
+    kpi(c[2], "Двойки", int((grades.grade == 2).sum()), "слаби оценки")
+    m = missing_grades(students, subjects, grades)
+    kpi(c[3], "Липсващи оценки", int(m["Още нужни"].sum()) if not m.empty else 0, "до минимума")
+    st.write("")
+
+    l, r = st.columns(2)
+    by_s = grades.groupby("subject").grade.mean().round(2).sort_values().reset_index()
+    fig = px.bar(by_s, x="grade", y="subject", orientation="h", text="grade",
+                 color="grade", color_continuous_scale=["#f97316", "#eab308", "#14b8a6", "#0f766e"],
+                 range_color=[3, 6], labels={"grade": "Среден успех", "subject": ""})
+    fig.update_layout(height=430, coloraxis_showscale=False, plot_bgcolor="#fff", paper_bgcolor="#fff",
+                      margin=dict(l=10, r=10, t=10, b=10), xaxis_range=[2, 6], font_family="Manrope")
+    with l:
+        st.subheader("Среден успех по предмет")
+        st.plotly_chart(fig, width="stretch")
+    dist = grades.grade.value_counts().reindex([2, 3, 4, 5, 6], fill_value=0).reset_index()
+    dist.columns = ["Оценка", "Брой"]
+    dist["Име"] = dist["Оценка"].map(lambda x: f"{x} · {GRADE_WORDS[x]}")
+    fig2 = px.pie(dist, names="Име", values="Брой", hole=.55, color="Име",
+                  color_discrete_sequence=[GRADE_COLORS[k] for k in [2, 3, 4, 5, 6]])
+    fig2.update_layout(height=430, margin=dict(l=10, r=10, t=10, b=10), paper_bgcolor="#fff", font_family="Manrope")
+    with r:
+        st.subheader("Разпределение на оценките")
+        st.plotly_chart(fig2, width="stretch")
+
+    st.subheader("🗺️ Карта на успеха (ученик × предмет)")
+    pv = grades.pivot_table(index="student", columns="subject", values="grade", aggfunc="mean").round(2)
+    fig3 = px.imshow(pv, color_continuous_scale=["#e11d48", "#f97316", "#eab308", "#22c55e", "#059669"],
+                     zmin=2, zmax=6, aspect="auto", text_auto=".1f")
+    fig3.update_layout(height=820, margin=dict(l=10, r=10, t=10, b=10), font_family="Manrope",
+                       xaxis_title="", yaxis_title="")
+    st.plotly_chart(fig3, width="stretch")
+
+    st.subheader("📌 Кой има нужда от още оценки?")
+    if m.empty:
+        st.success("Всички ученици имат минимума оценки по всички предмети.")
+    else:
+        st.dataframe(m, hide_index=True, width="stretch")
+
+    st.subheader("📅 Седмична класация")
+    wr, _, start, end = weekly(grades)
+    st.caption(f"Период: {start:%d.%m.%Y} – {end:%d.%m.%Y}")
+    if wr.empty:
+        st.info("Тази седмица още няма оценки.")
+    else:
+        st.dataframe(wr, hide_index=True, width="stretch")
+
+
+def page_giti(students, subjects, grades):
+    hero("GITI · твоят учителски асистент", "Помощ с дневника, класации, отчети и липсващи оценки.", "🦉")
+    st.markdown(
+        "<div class='giti-head'><div class='giti-ava'>🦉</div><div><div class='name'>GITI</div>"
+        "<div class='status'>● на линия · асистент на учителя</div>"
+        "<div style='font-size:.85rem;color:#6b7b77'>Пиши на български с нормални изречения. "
+        "GITI чете данните в дневника и отговаря веднага.</div></div></div>",
+        unsafe_allow_html=True,
+    )
+    st.caption("GITI работи без API ключ, с вградени правила върху базата с оценки. "
+               "Не е генеративен AI модел и отговаря на въпроси, свързани с дневника.")
+
+    if "giti_msgs" not in st.session_state:
+        st.session_state.giti_msgs = [{"role": "assistant", "content":
+            f"Здравейте! Аз съм **GITI** 🦉. Следя дневника на {CLASS_NAME}: {len(students)} ученици, "
+            f"{len(subjects)} предмета и {len(grades)} оценки. С какво да помогна?"}]
 
     st.markdown("**Можеш да попиташ например:**")
-    examples = [
-        "Кой е на първо място?",
-        "Кой има най-висок успех по математика?",
-        "Кой има нужда от още оценки?",
-        "Направи отчет за Мария Иванова",
-        "Кой е ученик на седмицата?",
-        "Направи седмичен отчет"
-    ]
-    excols = st.columns(3)
-    for i, example in enumerate(examples):
-        with excols[i % 3]:
-            if st.button(example, key=f"example_{i}", use_container_width=True):
-                st.session_state["giti_prompt"] = example
+    sugg = ["Кой е на първо място?", "Кой има най-висок успех по математика?", "Кой има нужда от още оценки?",
+            f"Направи отчет за {students['name'].iloc[0]}", "Кой е ученик на седмицата?", "Направи седмичен отчет",
+            "Кои ученици имат слаби оценки?", "Какъв е средният успех на класа?", "Помощ"]
+    asked = None
+    cols = st.columns(3)
+    for i, s in enumerate(sugg):
+        if cols[i % 3].button(s, key=f"sg{i}", width="stretch"):
+            asked = s
 
-    with st.expander("📷 Качи снимка на оценки", expanded=True):
-        uploaded = st.file_uploader(
-            "Избери изображение на таблица, бележник или екранна снимка",
-            type=["png", "jpg", "jpeg", "webp"], key="grade_image"
-        )
-        if uploaded:
-            try:
-                img = Image.open(uploaded)
-                st.image(img, caption="Качено изображение", width=420)
-                st.info("Използвай снимката като справка и провери внимателно числата. GITI не записва автоматично оценки от изображение, за да не въведе грешни данни.")
-            except Exception:
-                st.error("Файлът не може да бъде отворен като изображение.")
-
+    with st.expander("🖼️ Качи снимка на оценки"):
+        up = st.file_uploader("Изображение на таблица, бележник или екранна снимка", type=["png", "jpg", "jpeg", "webp"])
+        if up:
+            st.image(up, width="stretch")
         st.markdown("**Добави потвърдена оценка от снимката**")
-        if not students_df.empty and not subjects_df.empty:
-            with st.form("image_grade_entry"):
-                isid = st.selectbox(
-                    "Ученик", students_df.id,
-                    format_func=lambda x: students_df.loc[students_df.id == x, "name"].iloc[0],
-                    key="img_sid"
-                )
-                isub = st.selectbox(
-                    "Предмет", subjects_df.id,
-                    format_func=lambda x: subjects_df.loc[subjects_df.id == x, "name"].iloc[0],
-                    key="img_sub"
-                )
-                igrade = st.selectbox("Оценка", [2, 3, 4, 5, 6], key="img_grade")
-                idate = st.date_input("Дата", value=date.today(), key="img_date")
-                if st.form_submit_button("Запиши потвърдената оценка", type="primary"):
-                    add_grade(isid, isub, igrade, idate, "Въведена след проверка на снимка")
-                    st.success("Оценката е добавена.")
-                    st.rerun()
+        with st.form("img_grade", clear_on_submit=True):
+            a, b, c, d = st.columns(4)
+            s = a.selectbox("Ученик", students["name"], key="ig_s")
+            sb = b.selectbox("Предмет", subjects["name"], key="ig_sb")
+            g = c.selectbox("Оценка", [6, 5, 4, 3, 2], key="ig_g")
+            dt = d.date_input("Дата", value=date.today(), key="ig_d")
+            if st.form_submit_button("Добави оценката"):
+                run("INSERT INTO grades(student_id, subject_id, grade, grade_date, note) VALUES (?,?,?,?,?)",
+                    (int(students[students.name == s].id.iloc[0]), int(subjects[subjects.name == sb].id.iloc[0]),
+                     int(g), dt.isoformat(), "Добавена от снимка"))
+                st.session_state.giti_msgs.append({"role": "assistant",
+                    "content": f"✅ Записах **{g}** по **{sb}** на **{s}** ({dt:%d.%m.%Y})."})
+                st.rerun()
 
-    st.markdown("---")
-    for item in st.session_state.chat_history:
-        with st.chat_message(item["role"]):
-            st.markdown(item["content"])
-
-    prompt = st.chat_input("Напиши въпрос на български — за дневника или друга тема...")
-    if "giti_prompt" in st.session_state:
-        prompt = st.session_state.pop("giti_prompt")
-
-    if prompt:
-        st.session_state.chat_history.append({"role": "user", "content": prompt})
-        answer = giti_answer(prompt, students_df, subjects_df, grades_df, summary_df, subject_avgs)
-        st.session_state.chat_history.append({"role": "assistant", "content": answer})
+    if st.button("🧹 Изчисти разговора"):
+        del st.session_state.giti_msgs
         st.rerun()
 
-    if st.button("Изчисти разговора"):
-        st.session_state.chat_history = []
-        st.rerun()
+    typed = st.chat_input("Напиши въпрос към GITI…")
+    question = typed or asked
+    if question:
+        st.session_state.giti_msgs.append({"role": "user", "content": question})
+        st.session_state.giti_msgs.append({"role": "assistant",
+                                           "content": giti_answer(question, students, subjects, grades)})
 
-    st.markdown("---")
-    st.subheader("🏅 Зала на славата")
-    awards = weekly_awards()
-    if awards.empty:
-        st.info("Все още няма записани седмични победители. Попитай GITI за седмичен отчет и запиши победителя от началната страница.")
-    else:
-        display_awards = awards[["week_start", "week_end", "student_name", "average", "grade_count", "award"]].copy()
-        display_awards.columns = ["Начало на седмицата", "Край на седмицата", "Победител", "Среден успех", "Оценки", "Награда"]
-        st.dataframe(display_awards, use_container_width=True, hide_index=True)
-        wins = awards.groupby("student_name").size().sort_values(ascending=False).reset_index(name="Брой победи")
-        st.markdown("**Най-много седмични награди**")
-        st.dataframe(wins, use_container_width=True, hide_index=True)
+    for m in st.session_state.giti_msgs:
+        with st.chat_message(m["role"], avatar="🦉" if m["role"] == "assistant" else "🧑‍🏫"):
+            st.markdown(m["content"])
+
+
+# ---------------------------------------------------------------------------
+# Главна част
+# ---------------------------------------------------------------------------
+init_db()
+students, subjects, grades = load_all()
+
+PAGES = {
+    "🏠  Начало": page_home,
+    "🎒  Ученици": page_students,
+    "📝  Оценки": page_grades,
+    "📚  Предмети и уроци": page_subjects,
+    "🏆  Класация": page_ranking,
+    "📊  Статистика": page_stats,
+    "🦉  GITI асистент": page_giti,
+}
+
+with st.sidebar:
+    st.markdown("<div class='brand'>GITI <span>Дневник</span></div>"
+                "<div class='brand-sub'>учителската стая онлайн</div>", unsafe_allow_html=True)
+    st.write("")
+    choice = st.radio("Навигация", list(PAGES), label_visibility="collapsed")
+    st.markdown(
+        f"<div class='side-card'>🏫 Клас: <b>{CLASS_NAME}</b><br>👥 Ученици: <b>{len(students)}</b><br>"
+        f"📚 Предмети: <b>{len(subjects)}</b><br>📅 {date.today():%d.%m.%Y}</div>"
+        "<div class='side-card'>🦉 <b>Съвет от GITI:</b><br>Питай ме „Кой има нужда от още оценки?“ "
+        "преди края на срока.</div>",
+        unsafe_allow_html=True,
+    )
+    st.caption("Локално приложение · SQLite")
+
+PAGES[choice](students, subjects, grades)
