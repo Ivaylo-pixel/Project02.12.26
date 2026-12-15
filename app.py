@@ -385,6 +385,24 @@ div[data-testid="stChatMessage"] { background: #fff; border-radius: 16px; border
 .giti-head .status { color: #059669 !important; }
 [data-testid="stMain"] :is(.stButton, .stFormSubmitButton) button, [data-testid="stMain"] :is(.stButton, .stFormSubmitButton) button * { color: #ffffff !important; }
 [data-testid="stMain"] :is(.stButton, .stFormSubmitButton) button:hover, [data-testid="stMain"] :is(.stButton, .stFormSubmitButton) button:hover * { color: #2b2006 !important; }
+/* Светли съобщения (успех/инфо) и формата за снимка */
+[data-testid="stAlert"], [data-testid="stAlert"] > div, [data-testid="stAlertContainer"] {
+    background: #e3f4ee !important; border: 1px solid #b9e2d5 !important; border-radius: 12px !important;
+}
+[data-testid="stAlert"] *, [data-testid="stAlertContainer"] * { color: #000000 !important; background: transparent !important; }
+.st-key-photo_form { background: #eef8f5 !important; border-radius: 14px; padding: .6rem; }
+.st-key-photo_form, .st-key-photo_form * { opacity: 1 !important; }
+.st-key-photo_form label, .st-key-photo_form label *, .st-key-photo_form p, .st-key-photo_form input,
+.st-key-photo_form [data-testid="stMarkdownContainer"] * {
+    color: #000000 !important; -webkit-text-fill-color: #000000 !important;
+}
+.st-key-photo_form [data-testid="stDateInputField"], .st-key-photo_form .react-aria-ComboBox > div {
+    background: #ffffff !important; border: 1px solid #9fcfc2 !important;
+}
+.st-key-photo_form .react-aria-DateField * { color: #000000 !important; -webkit-text-fill-color: #000000 !important; }
+.st-key-photo_form :is(.stButton, .stFormSubmitButton) button, .st-key-photo_form :is(.stButton, .stFormSubmitButton) button * {
+    color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
+}
 </style>
 """,
     unsafe_allow_html=True,
@@ -980,20 +998,21 @@ def page_giti(students, subjects, grades):
         up = st.file_uploader("Изображение на таблица, бележник или екранна снимка", type=["png", "jpg", "jpeg", "webp"])
         if up:
             st.image(up, width="stretch")
-        st.markdown("**Добави потвърдена оценка от снимката**")
-        with st.form("img_grade", clear_on_submit=True):
-            a, b, c, d = st.columns(4)
-            s = a.selectbox("Ученик", students["name"], key="ig_s")
-            sb = b.selectbox("Предмет", subjects["name"], key="ig_sb")
-            g = c.selectbox("Оценка", [6, 5, 4, 3, 2], key="ig_g")
-            dt = d.date_input("Дата", value=date.today(), key="ig_d")
-            if st.form_submit_button("Добави оценката"):
-                run("INSERT INTO grades(student_id, subject_id, grade, grade_date, note) VALUES (?,?,?,?,?)",
-                    (int(students[students.name == s].id.iloc[0]), int(subjects[subjects.name == sb].id.iloc[0]),
-                     int(g), dt.isoformat(), "Добавена от снимка"))
-                st.session_state.giti_msgs.append({"role": "assistant",
-                    "content": f"✅ Записах **{g}** по **{sb}** на **{s}** ({dt:%d.%m.%Y})."})
-                st.rerun()
+        with st.container(key="photo_form"):
+            st.markdown("**Добави потвърдена оценка от снимката**")
+            with st.form("img_grade", clear_on_submit=True):
+                a, b, c, d = st.columns(4)
+                s = a.selectbox("Ученик", students["name"], key="ig_s")
+                sb = b.selectbox("Предмет", subjects["name"], key="ig_sb")
+                g = c.selectbox("Оценка", [6, 5, 4, 3, 2], key="ig_g")
+                dt = d.date_input("Дата", value=date.today(), key="ig_d")
+                if st.form_submit_button("Добави оценката"):
+                    run("INSERT INTO grades(student_id, subject_id, grade, grade_date, note) VALUES (?,?,?,?,?)",
+                        (int(students[students.name == s].id.iloc[0]), int(subjects[subjects.name == sb].id.iloc[0]),
+                         int(g), dt.isoformat(), "Добавена от снимка"))
+                    st.session_state.giti_msgs.append({"role": "assistant",
+                        "content": f"✅ Записах **{g}** по **{sb}** на **{s}** ({dt:%d.%m.%Y})."})
+                    st.rerun()
 
     if st.button("🧹 Изчисти разговора"):
         del st.session_state.giti_msgs
