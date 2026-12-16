@@ -330,7 +330,7 @@ div[data-testid="stChatMessage"] { background: #fff; border-radius: 16px; border
 
 /* ===== Винаги тъмен текст върху светъл фон (и при тъмна тема на браузъра) ===== */
 :root { color-scheme: light; }
-.stApp, [data-testid="stMain"], [data-testid="stHeader"], [data-testid="stBottom"],
+.stApp, [data-testid="stMain"], [data-testid="stBottom"],
 [data-testid="stBottom"] > div, [data-testid="stBottomBlockContainer"] { background: #f6f4ee !important; color: #000000 !important; }
 [data-testid="stMain"] [data-testid="stMarkdownContainer"],
 [data-testid="stMain"] [data-testid="stMarkdownContainer"] :is(p, li, ol, ul, strong, b, em, td, th, h1, h2, h3, h4, h5, a),
@@ -403,6 +403,13 @@ div[data-testid="stChatMessage"] { background: #fff; border-radius: 16px; border
 .st-key-photo_form :is(.stButton, .stFormSubmitButton) button, .st-key-photo_form :is(.stButton, .stFormSubmitButton) button * {
     color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
 }
+/* Горна лента (Share, звезда, молив, GitHub, меню) */
+[data-testid="stHeader"] { background: linear-gradient(90deg, #0b3b36 0%, #0f766e 100%) !important; }
+[data-testid="stHeader"] *, [data-testid="stToolbar"] *, [data-testid="stHeader"] button, [data-testid="stHeader"] a {
+    color: #ffffff !important;
+}
+[data-testid="stHeader"] button:hover { background: rgba(255,255,255,.15) !important; }
+[data-testid="stHeader"] [data-testid="stExpandSidebarButton"], [data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { color: #ffffff !important; }
 </style>
 """,
     unsafe_allow_html=True,
