@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 GITI Дневник: дигитален училищен дневник на Streamlit.
-Клас 10.А · 27 ученици · 10 предмета · минимум 2 оценки по всеки предмет.
+Клас 10.А · 1000 ученици · 10 предмета · минимум 2 оценки по всеки предмет.
 GITI е вграденият асистент на учителя (работи без API ключ, с правила върху базата).
 
 Стартиране:  streamlit run app.py
@@ -20,7 +20,7 @@ import streamlit as st
 # ---------------------------------------------------------------------------
 # Настройки
 # ---------------------------------------------------------------------------
-DB_PATH = Path(__file__).with_name("giti_diary.db")
+DB_PATH = Path(__file__).with_name("giti_diary_1000.db")
 CLASS_NAME = "10.А"
 TEACHER = "Класен ръководител"
 
@@ -33,6 +33,41 @@ STUDENTS = [
     "Самуил Василев", "Десислава Илиева", "Стефан Георгиев", "Цветелина Русева",
     "Димитър Киров", "Преслава Йорданова", "Васил Лазаров",
 ]
+
+CLASS_SIZE = 1000  # брой ученици в класа
+
+MALE_FIRST = ["Александър", "Георги", "Николай", "Даниел", "Кристиан", "Мартин", "Борислав", "Теодор",
+              "Калоян", "Симеон", "Самуил", "Стефан", "Димитър", "Васил", "Иван", "Петър", "Тодор",
+              "Атанас", "Христо", "Емил", "Виктор", "Радослав", "Илиян", "Пламен", "Явор", "Владимир",
+              "Любомир", "Цветан", "Красимир", "Станислав", "Ангел", "Йордан", "Филип", "Валентин",
+              "Ивайло", "Боян", "Никола", "Румен", "Огнян", "Деян", "Антон", "Матей", "Алекс", "Камен"]
+FEMALE_FIRST = ["Мария", "Виктория", "Елена", "Ивана", "Габриела", "Йоана", "Анна", "Михаела", "Надежда",
+                "Рая", "Десислава", "Цветелина", "Преслава", "Александра", "Никол", "Симона", "Теодора",
+                "Кристина", "Яна", "Ралица", "Гергана", "Петя", "Силвия", "Лора", "Даниела", "Катерина",
+                "Борислава", "Вяра", "Емилия", "Златина", "Ивелина", "Калина", "Магдалена", "Нели",
+                "Радина", "Стела", "Таня", "Христина", "Божидара", "Дара", "Ева", "Мила", "Сара", "Ния"]
+# фамилии в мъжки род; женската форма се получава с „-а“
+SURNAMES = ["Петров", "Иванов", "Димитров", "Георгиев", "Стоянов", "Николов", "Христов", "Тодоров",
+            "Андреев", "Ангелов", "Колев", "Маринов", "Дончев", "Василев", "Костов", "Павлов",
+            "Михайлов", "Атанасов", "Илиев", "Русев", "Киров", "Йорданов", "Лазаров", "Попов",
+            "Стефанов", "Добрев", "Ковачев", "Митев", "Симеонов", "Райков", "Цветков", "Каменов",
+            "Генов", "Пеев", "Найденов", "Бонев", "Янков", "Славов", "Радев", "Захариев", "Кирилов",
+            "Великов", "Минчев", "Желязков", "Борисов", "Евтимов", "Танев", "Филипов"]
+
+
+def build_student_names(n, rnd):
+    """Връща n уникални български имена: първо оригиналните 27, после генерирани."""
+    names = list(STUDENTS[:n])
+    seen = set(names)
+    while len(names) < n:
+        if rnd.random() < 0.5:
+            name = f"{rnd.choice(MALE_FIRST)} {rnd.choice(SURNAMES)}"
+        else:
+            name = f"{rnd.choice(FEMALE_FIRST)} {rnd.choice(SURNAMES)}а"
+        if name not in seen:
+            seen.add(name)
+            names.append(name)
+    return names
 
 SUBJECTS = [
     ("Български език и литература", "📖"),
@@ -110,11 +145,11 @@ def init_db():
 
 
 def seed(conn):
-    """Попълва примерен клас: 27 ученици, 10 предмета, 2 до 4 оценки на предмет."""
+    """Попълва примерен клас: 1000 ученици, 10 предмета, 2 до 4 оценки на предмет."""
     rnd = random.Random(2026)
     c = conn.cursor()
     c.executemany("INSERT INTO students(name, class_name) VALUES (?, ?)",
-                  [(n, CLASS_NAME) for n in STUDENTS])
+                  [(n, CLASS_NAME) for n in build_student_names(CLASS_SIZE, rnd)])
     c.executemany("INSERT INTO subjects(name, icon, min_grades) VALUES (?, ?, ?)",
                   [(n, i, MIN_GRADES) for n, i in SUBJECTS])
     student_ids = [r[0] for r in c.execute("SELECT id FROM students")]
@@ -191,15 +226,17 @@ def ranking(grades):
 
 
 def missing_grades(students, subjects, grades):
-    counts = grades.groupby(["student_id", "subject_id"]).size()
-    rows = []
-    for _, s in students.iterrows():
-        for _, sb in subjects.iterrows():
-            have = int(counts.get((s.id, sb.id), 0))
-            if have < sb.min_grades:
-                rows.append({"Ученик": s["name"], "Предмет": sb["name"], "Има": have,
-                             "Минимум": int(sb.min_grades), "Още нужни": int(sb.min_grades - have)})
-    return pd.DataFrame(rows, columns=["Ученик", "Предмет", "Има", "Минимум", "Още нужни"])
+    cols = ["Ученик", "Предмет", "Има", "Минимум", "Още нужни"]
+    if students.empty or subjects.empty:
+        return pd.DataFrame(columns=cols)
+    counts = grades.groupby(["student_id", "subject_id"]).size().rename("Има").reset_index()
+    pairs = (students[["id", "name"]].rename(columns={"id": "student_id", "name": "Ученик"})
+             .merge(subjects[["id", "name", "min_grades"]].rename(
+                 columns={"id": "subject_id", "name": "Предмет", "min_grades": "Минимум"}), how="cross")
+             .merge(counts, on=["student_id", "subject_id"], how="left"))
+    pairs["Има"] = pairs["Има"].fillna(0).astype(int)
+    pairs["Още нужни"] = (pairs["Минимум"] - pairs["Има"]).astype(int)
+    return pairs[pairs["Още нужни"] > 0][cols].reset_index(drop=True)
 
 
 def week_bounds(d=None):
@@ -461,13 +498,17 @@ def find_subject(text):
 
 
 def find_student(text, students):
-    t = text.lower()
+    """Търси ученик по цели думи (име и/или фамилия), за да не се бърка „математика“ с „Матей“."""
+    words = re.findall(r"[а-яa-z-]+", text.lower())
+    wset = set(words)
     best = None
     for name in students["name"]:
-        first, last = name.lower().split()
-        if first in t and last[:-1] in t:
+        first, last = name.lower().split(maxsplit=1)
+        has_first = first in wset
+        has_last = last in wset or any(w.startswith(last[:-1]) and len(w) <= len(last) + 1 for w in words)
+        if has_first and has_last:
             return name
-        if best is None and (re.search(rf"\b{first[:-1]}", t) or last[:-1] in t):
+        if best is None and has_first:
             best = name
     return best
 
@@ -553,9 +594,11 @@ def giti_answer(text, students, subjects, grades):
     if any(w in t for w in ["нужда", "липсва", "още оценки", "минимум", "недостиг"]):
         m = missing_grades(students, subjects, grades)
         if m.empty:
-            return "✅ Всички 27 ученици имат минимума от оценки по всеки предмет. Няма нужда от допълнително изпитване."
-        lines = "\n".join(f"- **{r['Ученик']}**: {r['Предмет']} (още {r['Още нужни']})" for _, r in m.iterrows())
-        return f"📌 Тези ученици имат нужда от още оценки:\n{lines}"
+            return (f"✅ Всички {len(students)} ученици имат минимума от оценки по всеки предмет. "
+                    "Няма нужда от допълнително изпитване.")
+        lines = "\n".join(f"- **{r['Ученик']}**: {r['Предмет']} (още {r['Още нужни']})" for _, r in m.head(30).iterrows())
+        more = f"\n\n…и още {len(m) - 30} записа. Вижте страница „Статистика“." if len(m) > 30 else ""
+        return f"📌 Тези ученици имат нужда от още оценки:\n{lines}{more}"
 
     # Отчет за конкретен ученик
     name = find_student(t, students)
@@ -576,7 +619,9 @@ def giti_answer(text, students, subjects, grades):
         twos = grades[grades.grade == 2].groupby("student").size().sort_values(ascending=False)
         out = []
         if not risky.empty:
-            out.append("⚠️ **Общ успех под 3.50:**\n" + "\n".join(f"- {n}: {v:.2f}" for n, v in risky.items()))
+            more = f"\n- …и още {len(risky) - 20} ученици" if len(risky) > 20 else ""
+            out.append(f"⚠️ **Общ успех под 3.50 ({len(risky)} ученици):**\n"
+                       + "\n".join(f"- {n}: {v:.2f}" for n, v in risky.head(20).items()) + more)
         if not twos.empty:
             out.append("🔴 **Ученици с двойки:**\n" + "\n".join(f"- {n}: {c} бр." for n, c in twos.head(10).items()))
         return "\n\n".join(out) or "Няма ученици в риск. Класът се справя добре! 🎉"
@@ -602,7 +647,7 @@ def giti_answer(text, students, subjects, grades):
         n = 5
         mnum = re.search(r"топ\s*(\d+)", t)
         if mnum:
-            n = min(27, int(mnum.group(1)))
+            n = min(len(rk), 50, int(mnum.group(1)))
         r = rk.iloc[0]
         lines = "\n".join(f"{x['Място']}. **{x['Ученик']}** · {x['Среден успех']:.2f}"
                           for _, x in rk.head(n).iterrows())
@@ -953,10 +998,24 @@ def page_stats(students, subjects, grades):
         st.plotly_chart(style_fig(fig2), width="stretch", theme=None)
 
     st.subheader("🗺️ Карта на успеха (ученик × предмет)")
-    pv = grades.pivot_table(index="student", columns="subject", values="grade", aggfunc="mean").round(2)
+    rk_all = ranking(grades)
+    view = st.radio("Покажи", ["Топ 30", "Последните 30", "Избрани ученици"], horizontal=True, key="heat_view")
+    if view == "Топ 30":
+        chosen = rk_all["Ученик"].head(30).tolist()
+    elif view == "Последните 30":
+        chosen = rk_all["Ученик"].tail(30).tolist()
+    else:
+        chosen = st.multiselect("Ученици", students["name"].tolist(),
+                                default=rk_all["Ученик"].head(5).tolist(), key="heat_pick")
+    if not chosen:
+        st.info("Изберете поне един ученик.")
+        chosen = rk_all["Ученик"].head(1).tolist()
+    pv = (grades[grades.student.isin(chosen)]
+          .pivot_table(index="student", columns="subject", values="grade", aggfunc="mean").round(2)
+          .reindex(chosen))
     fig3 = px.imshow(pv, color_continuous_scale=["#e11d48", "#f97316", "#eab308", "#22c55e", "#059669"],
                      zmin=2, zmax=6, aspect="auto", text_auto=".1f")
-    fig3.update_layout(height=820, margin=dict(l=10, r=10, t=10, b=10), font_family="Manrope",
+    fig3.update_layout(height=max(260, 26 * len(pv) + 160), margin=dict(l=10, r=10, t=10, b=10), font_family="Manrope",
                        xaxis_title="", yaxis_title="")
     st.plotly_chart(style_fig(fig3), width="stretch", theme=None)
 
