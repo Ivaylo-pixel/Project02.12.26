@@ -1017,7 +1017,9 @@ def page_stats(students, subjects, grades):
                      zmin=2, zmax=6, aspect="auto", text_auto=".1f")
     fig3.update_layout(height=max(260, 26 * len(pv) + 160), margin=dict(l=10, r=10, t=10, b=10), font_family="Manrope",
                        xaxis_title="", yaxis_title="")
-    st.plotly_chart(style_fig(fig3), width="stretch", theme=None)
+    style_fig(fig3)
+    fig3.update_yaxes(ticksuffix="\u00a0" * 5)  # разстояние между имената и квадратчетата
+    st.plotly_chart(fig3, width="stretch", theme=None)
 
     st.subheader("📌 Кой има нужда от още оценки?")
     if m.empty:
